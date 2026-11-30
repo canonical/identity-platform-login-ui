@@ -57,6 +57,8 @@ The extension MUST refuse with `400` a submission that carries the email trait b
 ### Requirement: An admitted address goes to the company sign-in
 With one admitting tenant, the extension SHALL answer the submission itself. It lists the company sign-ins of the tenant for the address (`ListOptions`). If the call fails, the answer is `503` `sso_unavailable`. If the list is empty, the answer is `403` `sso_not_applicable`.
 
+The extension then reads the registration flow. If it cannot, it starts no company sign-in, and it answers as the handlers do for a flow that they cannot read.
+
 The extension then creates a login flow without the Kratos session cookie. The flow returns to one of two places:
 
 - the login page of the registration's login challenge

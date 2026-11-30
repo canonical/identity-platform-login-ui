@@ -113,14 +113,15 @@ func (a *API) linkingPick(w http.ResponseWriter, r *http.Request, flow *kClient.
 	}
 
 	to, ok := a.startAttempt(w, r, flow, nil, attempt{
-		loginChallenge: flow.GetOauth2LoginChallenge(),
-		tenantID:       pending.TenantID,
-		email:          email,
-		connectionID:   connectionID,
-		join:           pending.Join,
-		prior:          a.currentSession(r).GetId(),
-		returnTo:       pending.ReturnTo,
-		linkTicket:     linkTicket,
+		loginChallenge:   flow.GetOauth2LoginChallenge(),
+		tenantID:         pending.TenantID,
+		email:            email,
+		connectionID:     connectionID,
+		join:             pending.Join,
+		prior:            a.currentSession(r).GetId(),
+		returnTo:         pending.ReturnTo,
+		linkTicket:       linkTicket,
+		linkConnectionID: pending.ConnectionID,
 	})
 	if !ok {
 		return

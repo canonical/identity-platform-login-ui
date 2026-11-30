@@ -18,8 +18,9 @@ The procedure stops at the first step that gives an answer. These are the steps 
 4. Login UI resolves the tenant.
 5. Login UI asks the Tenant Service about the tenant and the account (`GetSignInContext` with `tenant_id` and `identity_id`).
 6. Login UI takes the decision below.
-7. If the account is admitted but is not a member, the account joins the tenant (`tenant-join-at-sign-in`).
-8. Login UI accepts the login.
+7. If the account is admitted but is not a member, and its address is not verified, Login UI sends the user to verify the address.
+8. If the account is admitted but is not a member, the account joins the tenant (`tenant-join-at-sign-in`).
+9. Login UI accepts the login.
 
 #### Scenario: A tenant id stored for a session
 - **WHEN** `POST /api/v0/auth/tenant` stores a tenant that the account does not belong to
@@ -141,6 +142,23 @@ This does not depend on `VERIFICATION_ENABLED`.
 #### Scenario: Identity provider that says nothing about the address
 - **WHEN** the session of an account that a company sign-in just registered returns with the address not verified
 - **THEN** Login UI calls neither the Tenant Service nor the SSO service
+- **AND** Login UI accepts no login
+- **AND** Login UI sends the browser to enter the code
+
+### Requirement: The address of an account is verified before it joins a tenant
+The extension MUST NOT call `JoinTenant` before an accept while both of these conditions are true:
+
+- the email of the account is one of its verifiable addresses
+- that email is not verified
+
+In that case the extension SHALL send the user to verify the address, with the steps of "The address of a company-sign-in session is verified first". Tenants admit users by their address, and an account can hold an address that nobody verified. Examples are an account with a password, and an account from a public provider that does not confirm the address. So the rule applies to each first factor. It does not depend on `VERIFICATION_ENABLED`. The extension makes this check after the decision. So the user first gives what the tenant asks for.
+
+A member does not verify the address here.
+
+#### Scenario: Invited address that a public provider did not confirm
+- **WHEN** an account with a pending invitation to a tenant with enforcement `off` passes the checks with a public sign-in
+- **AND** its address is not verified
+- **THEN** Login UI does not call `JoinTenant`
 - **AND** Login UI accepts no login
 - **AND** Login UI sends the browser to enter the code
 

@@ -145,7 +145,12 @@ func (a *API) checkAndAccept(w http.ResponseWriter, r *http.Request, session *kC
 
 	if !sc.Member {
 		// A pending invitation or auto-join admits the address, and its
-		// session passes the checks of the tenant: the account joins it.
+		// session passes the checks of the tenant: the account joins it, once
+		// the address is verified.
+		if addressUnverified(session) {
+			a.verifyAddress(w, r, session, loginChallenge)
+			return
+		}
 		err := a.directory.JoinTenant(ctx, tenantID, identityID)
 		switch {
 		case errors.Is(err, errNotAdmitted):
@@ -290,8 +295,7 @@ func (a *API) advanceToChoices(w http.ResponseWriter, r *http.Request, flow *kCl
 	if next != "" {
 		to = next
 	}
-	setCookies(w, kratosCookies)
-	setCookies(w, flowCookies)
+	setCookies(w, mergeCookies(flowCookies, kratosCookies))
 	redirectResponse(w, r, newRedirect(to))
 }
 

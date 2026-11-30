@@ -178,6 +178,7 @@ func jsonRequest(method, target, body string) *http.Request {
 	} else {
 		r = httptest.NewRequest(method, target, strings.NewReader(body))
 		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Origin", BASE_URL)
 	}
 	r.Header.Set("Accept", "application/json, text/plain, */*")
 	return r
@@ -661,6 +662,22 @@ func TestInterceptLoginSubmissionWithProvider(t *testing.T) {
 			expectStatus(t, rec, tt.expectedStatus)
 		})
 	}
+}
+
+func TestInterceptLoginSubmissionWithCrossSitePick(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	api, mocks := newTestAPI(t, ctrl)
+	r := chooseTenantRequest(testTenant)
+	r.Header.Set("Origin", "https://evil.example")
+
+	mocks.logger.EXPECT().Warnf(gomock.Any(), gomock.Any()).Times(1)
+
+	rec := httptest.NewRecorder()
+	_, answered := api.InterceptLoginSubmission(rec, r, loginFlow("f", testLoginChallenge, testEmail, false))
+
+	expectAnswered(t, answered)
+	expectStatus(t, rec, http.StatusForbidden)
 }
 
 func TestInterceptLoginSubmissionWithFirstFactor(t *testing.T) {

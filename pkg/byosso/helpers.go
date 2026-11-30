@@ -244,6 +244,26 @@ func isFirstFactorSubmission(fields map[string]any) bool {
 	return stringField(fields, "provider") != ""
 }
 
+// isPick reports whether a submission picks a tenant or a company sign-in.
+func isPick(fields map[string]any) bool {
+	for _, name := range []string{ssoLinkField, ssoReauthField, ssoConnectionField, tenantField, tenantResetField} {
+		if stringField(fields, name) != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// originOf returns the origin of a URL as browsers send it, without the
+// default port.
+func originOf(u *url.URL) string {
+	host := u.Host
+	if (u.Scheme == "https" && u.Port() == "443") || (u.Scheme == "http" && u.Port() == "80") {
+		host = strings.TrimSuffix(host, ":"+u.Port())
+	}
+	return u.Scheme + "://" + host
+}
+
 // sameOrigin reports whether a request comes from the pages of login-ui: its
 // Origin, which browsers send with a POST, is that of login-ui; without one,
 // Sec-Fetch-Site says that it does not come from another site. A request

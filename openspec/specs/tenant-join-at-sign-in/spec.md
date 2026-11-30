@@ -8,7 +8,7 @@ A pending invitation gives a user the right to become a member. A tenant's auto-
 ### Requirement: The membership is created just before the accept
 The tenant service answers for a tenant and an address or an account (`GetSignInContext`). The answer says if the address or account is a member. It also says if a pending invitation (`invitation_admits`) or auto-join (`auto_join_admits`) admits it. The extension SHALL treat an account that is admitted but not a member exactly as a member. This applies on the sign-in screen and in the decision before the accept. The extension SHALL apply the same enforcement, the same provenance rule and the same MFA.
 
-When the session of such an account has passed every check, the extension SHALL call `JoinTenant` on the tenant service. The call SHALL carry `tenant_id` and the `identity_id` of the session's account. The extension SHALL accept the Hydra login only after `JoinTenant` succeeds. The extension MUST NOT call `JoinTenant` before the checks pass. It MUST NOT call `JoinTenant` for a member.
+When the session of such an account has passed every check and its address is verified (`tenant-sign-in-checks`), the extension SHALL call `JoinTenant` on the tenant service. The call SHALL carry `tenant_id` and the `identity_id` of the session's account. The extension SHALL accept the Hydra login only after `JoinTenant` succeeds. The extension MUST NOT call `JoinTenant` before the checks pass. It MUST NOT call `JoinTenant` while the address is not verified. It MUST NOT call `JoinTenant` for a member.
 
 The tenant service decides again if the address of that account is still admitted. These cases can occur:
 

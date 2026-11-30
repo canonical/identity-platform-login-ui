@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -118,6 +119,28 @@ func TestRequestFields(t *testing.T) {
 			expectNoError(t, err)
 			if string(raw) != tt.expectedRaw {
 				t.Fatalf("expected body %q, got %q", tt.expectedRaw, raw)
+			}
+		})
+	}
+}
+
+func TestOriginOf(t *testing.T) {
+	tests := []struct {
+		name     string
+		url      string
+		expected string
+	}{
+		{name: "default port", url: "https://login.example:443/context", expected: "https://login.example"},
+		{name: "another port", url: "https://login.example:8443", expected: "https://login.example:8443"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			u, err := url.Parse(tt.url)
+			expectNoError(t, err)
+
+			if origin := originOf(u); origin != tt.expected {
+				t.Fatalf("expected %s, got %s", tt.expected, origin)
 			}
 		})
 	}

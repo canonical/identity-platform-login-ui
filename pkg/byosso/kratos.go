@@ -5,6 +5,7 @@ package byosso
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -16,6 +17,7 @@ import (
 	"github.com/canonical/identity-platform-login-ui/internal/logging"
 	httpHelpers "github.com/canonical/identity-platform-login-ui/internal/misc/http"
 	"github.com/canonical/identity-platform-login-ui/internal/tracing"
+	"github.com/canonical/identity-platform-login-ui/pkg/kratos"
 )
 
 // Verification starts the verification of an address through the public API
@@ -124,7 +126,8 @@ func (f *IdentityFinder) IdentityID(ctx context.Context, email string) (string, 
 	return identities[0].GetId(), nil
 }
 
-// HasRecoveryCodes reports whether the identity holds recovery codes.
+// HasRecoveryCodes reports whether the identity holds recovery codes it has
+// not used.
 func (f *IdentityFinder) HasRecoveryCodes(ctx context.Context, identityID string) (bool, error) {
 	ctx, span := f.tracer.Start(ctx, "kratos.IdentityAPI.GetIdentity")
 	defer span.End()
@@ -142,8 +145,21 @@ func (f *IdentityFinder) HasRecoveryCodes(ctx context.Context, identityID string
 	}
 
 	span.SetStatus(codes.Ok, "")
-	_, ok := identity.GetCredentials()[methodLookup]
-	return ok, nil
+	// Kratos keeps the credential when every code is used.
+	raw, err := json.Marshal(identity.GetCredentials()[methodLookup].Config["recovery_codes"])
+	if err != nil {
+		return false, err
+	}
+	var recoveryCodes kratos.LookupSecrets
+	if err := json.Unmarshal(raw, &recoveryCodes); err != nil {
+		return false, err
+	}
+	for _, code := range recoveryCodes {
+		if code.UsedAt.IsZero() {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func NewVerification(kratos KratosClientInterface, tracer tracing.TracingInterface, logger logging.LoggerInterface) *Verification {

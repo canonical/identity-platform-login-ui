@@ -111,14 +111,15 @@ func TestLinkingPick(t *testing.T) {
 		t.Fatalf("expected redirect label Acme, got %v", label)
 	}
 
-	// the sign-in cookie keeps the attempt being linked
+	// the sign-in cookie keeps the attempt being linked and its connection, so
+	// that the pick can be made again
 	signIn, err := mocks.store.GetSignIn(requestWith(findCookie(rec, signInCookieName)))
 	expectNoError(t, err)
 	expected := SignInCookie{
 		Ticket:             "ticket-1",
 		LinkTicket:         "ticket-b",
 		TenantID:           testTenant,
-		ConnectionID:       connA,
+		ConnectionID:       connB,
 		LoginChallengeHash: cookies.ChallengeHash(testLoginChallenge),
 		ReturnTo:           "https://portal.example/welcome",
 		Join:               true,

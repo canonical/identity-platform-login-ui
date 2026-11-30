@@ -52,6 +52,9 @@ func TestSetSignIn(t *testing.T) {
 	if !c.Expires.Equal(t0.Add(30 * time.Minute)) {
 		t.Fatalf("expected the cookie to expire at %v, got %v", t0.Add(30*time.Minute), c.Expires)
 	}
+	if c.MaxAge != 30*60 {
+		t.Fatalf("expected max age %d, got %d", 30*60, c.MaxAge)
+	}
 
 	signIn, err := store.GetSignIn(requestWith(c))
 	expectNoError(t, err)

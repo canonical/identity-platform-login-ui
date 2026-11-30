@@ -347,6 +347,7 @@ const Login: NextPage = () => {
           if (err.response?.status === 400) {
             if (
               typeof err.response.data === "object" &&
+              err.response.data !== null &&
               "ui" in err.response.data
             ) {
               setFlow(err.response.data);

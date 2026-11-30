@@ -617,12 +617,33 @@ func TestCheckAndAcceptFailOnSignInContext(t *testing.T) {
 
 // unverifiedCompanySession builds the session of an account Kratos
 // registered through a company sign-in that did not confirm the address.
-func unverifiedCompanySession() *kClient.Session {
-	session := companySession("s-new")
+func unverified(session *kClient.Session) *kClient.Session {
 	session.Identity.VerifiableAddresses = []kClient.VerifiableIdentityAddress{
 		*kClient.NewVerifiableIdentityAddress("pending", testEmail, false, "email"),
 	}
 	return session
+}
+
+func unverifiedCompanySession() *kClient.Session {
+	return unverified(companySession("s-new"))
+}
+
+func TestCheckAndAcceptVerifiesAddressBeforeJoin(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	api, mocks := newTestAPI(t, ctrl)
+
+	// the account neither joins nor signs in with an address it has not verified
+	mocks.expectStateCookie(stateFor(testTenant), testTenant)
+	mocks.hydra.EXPECT().LoginRequest(gomock.Any(), testLoginChallenge).Times(1).Return(&LoginRequest{}, nil)
+	mocks.directory.EXPECT().SignInContext(gomock.Any(), testTenant, "", "iid").Times(1).Return(invited(EnforcementOff), nil)
+	mocks.verification.EXPECT().Start(gomock.Any(), BASE_URL+"/ui/login?login_challenge="+testLoginChallenge, testEmail, gomock.Any()).Times(1).Return("vf-1", nil, nil)
+
+	rec := httptest.NewRecorder()
+	api.HandleSessionLogin(rec, createLoginFlowRequest(), unverified(passwordSession("s1", totp())), testLoginChallenge)
+
+	expectRedirectTo(t, rec, "/ui/verification?flow=vf-1")
+	expectErrorID(t, rec, kratos.VERIFICATION_REQUIRED)
 }
 
 func TestCheckAndAcceptVerifiesAddress(t *testing.T) {

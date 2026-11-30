@@ -34,10 +34,11 @@ type attempt struct {
 	// returnTo is where completePath goes on to, for an attempt with no
 	// Hydra login request.
 	returnTo string
-	// linkTicket is the attempt Kratos is adding to the account, when this
-	// attempt is a company sign-in the account already has, started from the
-	// account-linking page.
-	linkTicket string
+	// linkTicket is the attempt Kratos is adding to the account, and
+	// linkConnectionID its connection, when this attempt is a company sign-in
+	// the account already has, started from the account-linking page.
+	linkTicket       string
+	linkConnectionID string
 }
 
 // completion is a sign-in attempt sso-service has just confirmed.
@@ -104,6 +105,9 @@ func (a *API) startAttempt(w http.ResponseWriter, r *http.Request, flow *kClient
 		ConnectionID:   p.connectionID,
 		LinkTicket:     p.linkTicket,
 		Join:           p.join,
+	}
+	if p.linkTicket != "" {
+		signIn.ConnectionID = p.linkConnectionID
 	}
 	if p.loginChallenge != "" {
 		signIn.LoginChallengeHash = cookies.ChallengeHash(p.loginChallenge)

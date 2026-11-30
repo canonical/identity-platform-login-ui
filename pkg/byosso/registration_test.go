@@ -111,6 +111,24 @@ func TestRegistrationSignInWithLoginChallenge(t *testing.T) {
 	}
 }
 
+func TestRegistrationSignInFailOnGetRegistrationFlow(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	api, mocks := newTestAPI(t, ctrl)
+
+	// no company sign-in starts for a flow Kratos does not give
+	mocks.directory.EXPECT().SignInTenants(gomock.Any(), testRegistrationEmail).Times(1).Return([]SignInTenant{{ID: testTenant, AutoJoinCandidate: true}}, nil)
+	mocks.directory.EXPECT().SignInContext(gomock.Any(), testTenant, testRegistrationEmail, "").Times(1).Return(autoJoinAdmitted(MFARequirementNone, connA), nil)
+	mocks.sso.EXPECT().Options(gomock.Any(), []string{connA}).Times(1).Return([]Option{{ConnectionID: connA, Label: "Hooli"}}, nil)
+	mocks.kratos.EXPECT().GetRegistrationFlow(gomock.Any(), "reg", gomock.Any()).Times(1).Return(nil, nil, kratosError("self_service_flow_expired", http.StatusGone))
+
+	rec := httptest.NewRecorder()
+	answered := api.InterceptRegistrationSubmission(rec, registrationRequest(), "reg")
+
+	expectAnswered(t, answered)
+	expectErrorID(t, rec, "self_service_flow_expired")
+}
+
 func TestRegistrationSignInWithSeveralOptions(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
@@ -323,6 +341,9 @@ func TestChooseRegistrationTenant(t *testing.T) {
 
 	expectAnswered(t, answered)
 	expectRedirectTo(t, rec, testCompanySignIn)
+	if label := responseBody(t, rec)["redirect_label"]; label != "Beta" {
+		t.Fatalf("expected redirect label Beta, got %v", label)
+	}
 
 	signIn, err := mocks.store.GetSignIn(requestWith(findCookie(rec, signInCookieName)))
 	expectNoError(t, err)

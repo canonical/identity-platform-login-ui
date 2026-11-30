@@ -27,8 +27,10 @@ type SignInCookie struct {
 	LoginChallengeHash string `json:"lc,omitempty"`
 	// ReturnTo is where completePath sends the browser. It came from a
 	// Kratos flow, so Kratos allowed it.
-	ReturnTo     string `json:"rt,omitempty"`
-	TenantID     string `json:"tid,omitempty"`
+	ReturnTo string `json:"rt,omitempty"`
+	TenantID string `json:"tid,omitempty"`
+	// ConnectionID is the connection signed in for: that of LinkTicket when
+	// there is one.
 	ConnectionID string `json:"cid,omitempty"`
 	// LinkTicket is the attempt Kratos is adding to the account, when Ticket
 	// is a company sign-in the account already had, started from the
@@ -149,7 +151,7 @@ func (s *CookieStore) set(w http.ResponseWriter, name string, v any, expires tim
 		Value:    enc,
 		Path:     "/",
 		Expires:  expires,
-		MaxAge:   int(time.Until(expires).Seconds()),
+		MaxAge:   max(1, int(expires.Sub(s.now()).Seconds())),
 		HttpOnly: true,
 		Secure:   true,
 		SameSite: http.SameSiteLaxMode,

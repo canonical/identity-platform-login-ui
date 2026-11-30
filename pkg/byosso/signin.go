@@ -267,14 +267,16 @@ func (a *API) pick(w http.ResponseWriter, r *http.Request, flow *kClient.LoginFl
 		http.Error(w, "company sign-in requires a chosen tenant", http.StatusBadRequest)
 		return
 	}
-	a.pickFor(w, r, flow, tenantID, email, registration, connectionID)
+	a.pickFor(w, r, flow, tenantID, email, registration, Option{ConnectionID: connectionID})
 }
 
-// pickFor starts the company sign-in connectionID of tenantID for email on
-// flow. The list the browser picked from is a hint: the tenant must still
-// offer the connection to the address.
-func (a *API) pickFor(w http.ResponseWriter, r *http.Request, flow *kClient.LoginFlow, tenantID, email string, registration *RegistrationCookie, connectionID string) {
+// pickFor starts the company sign-in option of tenantID for email on flow.
+// The list the browser picked from is a hint: the tenant must still offer the
+// connection to the address. The option has no label when the user clicked
+// its own button.
+func (a *API) pickFor(w http.ResponseWriter, r *http.Request, flow *kClient.LoginFlow, tenantID, email string, registration *RegistrationCookie, option Option) {
 	ctx := r.Context()
+	connectionID := option.ConnectionID
 
 	sc, err := a.directory.SignInContext(ctx, tenantID, email, "")
 	if err != nil {
@@ -317,7 +319,7 @@ func (a *API) pickFor(w http.ResponseWriter, r *http.Request, flow *kClient.Logi
 	if registration != nil {
 		a.store.ClearRegistration(w)
 	}
-	redirectResponse(w, r, newRedirect(to))
+	redirectResponse(w, r, newRedirect(to).withLabel(option.Label))
 }
 
 // chooseTenant takes a pick from the tenant list. The tenant must offer

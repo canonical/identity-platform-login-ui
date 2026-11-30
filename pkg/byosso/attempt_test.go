@@ -83,12 +83,13 @@ func TestStartAttemptWithoutLoginChallenge(t *testing.T) {
 
 	rec := httptest.NewRecorder()
 	_, ok := api.startAttempt(rec, updateLoginFlowRequest(`{}`), flow, nil, attempt{
-		tenantID:     testTenant,
-		email:        testEmail,
-		connectionID: connA,
-		join:         true,
-		returnTo:     "https://portal.example/welcome",
-		linkTicket:   "ticket-0",
+		tenantID:         testTenant,
+		email:            testEmail,
+		connectionID:     connA,
+		join:             true,
+		returnTo:         "https://portal.example/welcome",
+		linkTicket:       "ticket-0",
+		linkConnectionID: connB,
 	})
 
 	if !ok {
@@ -101,7 +102,7 @@ func TestStartAttemptWithoutLoginChallenge(t *testing.T) {
 		Ticket:       "ticket-1",
 		ReturnTo:     "https://portal.example/welcome",
 		TenantID:     testTenant,
-		ConnectionID: connA,
+		ConnectionID: connB,
 		LinkTicket:   "ticket-0",
 		Join:         true,
 	}

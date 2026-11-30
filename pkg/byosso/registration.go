@@ -156,7 +156,11 @@ func (a *API) registrationChoice(w http.ResponseWriter, r *http.Request, flowID,
 // challenge and the return_to of the registration, and false when it answered
 // the request.
 func (a *API) registrationLoginFlow(w http.ResponseWriter, r *http.Request, flowID string) (*kClient.LoginFlow, []*http.Cookie, string, string, bool) {
-	loginChallenge, registrationReturnTo := a.registrationTarget(r, flowID)
+	loginChallenge, registrationReturnTo, err := a.registrationTarget(r, flowID)
+	if err != nil {
+		kratos.WriteGetFlowError(w, a.logger, "registration", err, "failed to start company sign-in")
+		return nil, nil, "", "", false
+	}
 	returnTo := a.completeURL(registrationReturnTo)
 	if loginChallenge != "" {
 		returnTo = a.loginURL(loginChallenge)
@@ -172,18 +176,17 @@ func (a *API) registrationLoginFlow(w http.ResponseWriter, r *http.Request, flow
 
 // registrationTarget returns the login challenge of the registration flow,
 // read from its return_to when the flow does not carry it, and its return_to.
-func (a *API) registrationTarget(r *http.Request, flowID string) (string, string) {
+func (a *API) registrationTarget(r *http.Request, flowID string) (string, string, error) {
 	flow, _, err := a.kratos.GetRegistrationFlow(r.Context(), flowID, r.Cookies())
 	if err != nil {
-		a.logger.Errorf("failed to get registration flow %s: %v", flowID, err)
-		return "", ""
+		return "", "", err
 	}
 	returnTo := flow.GetReturnTo()
 	loginChallenge := flow.GetOauth2LoginChallenge()
 	if loginChallenge == "" {
 		loginChallenge = challengeFromReturnTo(returnTo)
 	}
-	return loginChallenge, returnTo
+	return loginChallenge, returnTo, nil
 }
 
 // hydrateRegistrationChoice lays out the tenants the address of a
@@ -241,7 +244,7 @@ func (a *API) chooseRegistrationTenant(w http.ResponseWriter, r *http.Request, f
 
 	registration.TenantID = tenantID
 	if len(options) == 1 {
-		a.pickFor(w, r, flow, tenantID, registration.Email, &registration, options[0].ConnectionID)
+		a.pickFor(w, r, flow, tenantID, registration.Email, &registration, options[0])
 		return
 	}
 	if err := a.store.SetRegistration(w, registration); err != nil {

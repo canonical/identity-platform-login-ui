@@ -294,62 +294,66 @@ const ManageConnectedAccounts: NextPage = () => {
           <p>{CONNECTION_TEXT[connectionState]}</p>
           {connectionState !== "none" && (
             <>
-              <p className="p-heading--5">Manage accounts</p>
-              <List
-                items={providers.map(({ id, label, disabled, name }) => (
-                  <div key={id} className="provider">
-                    <img
-                      src={getProviderImage(label)}
-                      alt={`${label} logo`}
-                      className="provider-logo"
-                    />
-                    <span>{label}</span>
-                    {name === "link" ? (
-                      <Button
-                        className="link-provider-btn"
-                        appearance="positive"
-                        disabled={disabled}
-                        onClick={() => handleSubmit("link", id)}
-                        hasIcon
-                      >
-                        <Icon name="get-link" />
-                        <span>Connect</span>
-                      </Button>
-                    ) : (
-                      <ConfirmationButton
-                        disabled={disabled}
-                        appearance="negative"
-                        className="unlink-provider-btn has-icon"
-                        confirmationModalProps={{
-                          title: "Disconnect Account?",
-                          confirmButtonLabel: "Disconnect",
-                          onConfirm: () => void handleSubmit("unlink", id),
-                          children: (
-                            <>
-                              <p className="u-no-margin--bottom">
-                                You&apos;re about to disconnect your {label}{" "}
-                                account from this profile.
-                              </p>
-                              <p className="u-no-margin--bottom">
-                                This will remove {label} as a login method.
-                                Ensure you have an alternative method to access
-                                your account.
-                              </p>
-                              <p>
-                                You may reconnect it at any time in your
-                                settings.
-                              </p>
-                            </>
-                          ),
-                        }}
-                      >
-                        <Icon name="delete" />
-                        <span>Disconnect</span>
-                      </ConfirmationButton>
-                    )}
-                  </div>
-                ))}
-              />
+              {providers.length > 0 && (
+                <>
+                  <p className="p-heading--5">Manage accounts</p>
+                  <List
+                    items={providers.map(({ id, label, disabled, name }) => (
+                      <div key={id} className="provider">
+                        <img
+                          src={getProviderImage(label)}
+                          alt={`${label} logo`}
+                          className="provider-logo"
+                        />
+                        <span>{label}</span>
+                        {name === "link" ? (
+                          <Button
+                            className="link-provider-btn"
+                            appearance="positive"
+                            disabled={disabled}
+                            onClick={() => handleSubmit("link", id)}
+                            hasIcon
+                          >
+                            <Icon name="get-link" />
+                            <span>Connect</span>
+                          </Button>
+                        ) : (
+                          <ConfirmationButton
+                            disabled={disabled}
+                            appearance="negative"
+                            className="unlink-provider-btn has-icon"
+                            confirmationModalProps={{
+                              title: "Disconnect Account?",
+                              confirmButtonLabel: "Disconnect",
+                              onConfirm: () => void handleSubmit("unlink", id),
+                              children: (
+                                <>
+                                  <p className="u-no-margin--bottom">
+                                    You&apos;re about to disconnect your {label}{" "}
+                                    account from this profile.
+                                  </p>
+                                  <p className="u-no-margin--bottom">
+                                    This will remove {label} as a login method.
+                                    Ensure you have an alternative method to
+                                    access your account.
+                                  </p>
+                                  <p>
+                                    You may reconnect it at any time in your
+                                    settings.
+                                  </p>
+                                </>
+                              ),
+                            }}
+                          >
+                            <Icon name="delete" />
+                            <span>Disconnect</span>
+                          </ConfirmationButton>
+                        )}
+                      </div>
+                    ))}
+                  />
+                </>
+              )}
               {companySignIns.length > 0 && (
                 <>
                   <p className="p-heading--5">Company sign-ins</p>

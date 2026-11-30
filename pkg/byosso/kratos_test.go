@@ -112,6 +112,10 @@ func TestIdentityFinderSuccess(t *testing.T) {
 		)
 	}
 
+	recoveryCodes := func(recoveryCodes ...any) map[string]kClient.IdentityCredentials {
+		return map[string]kClient.IdentityCredentials{"lookup_secret": {Config: map[string]any{"recovery_codes": recoveryCodes}}}
+	}
+
 	// span is empty when Kratos is not called
 	tests := []struct {
 		name     string
@@ -135,7 +139,11 @@ func TestIdentityFinderSuccess(t *testing.T) {
 			return f.IdentityExists(ctx, "test@example.com")
 		}},
 		{name: "HasRecoveryCodes", span: "kratos.IdentityAPI.GetIdentity", expected: true, call: func(t *testing.T, api *MockIdentityAPI, f *IdentityFinder) (any, error) {
-			get(t, api, map[string]kClient.IdentityCredentials{"lookup_secret": *kClient.NewIdentityCredentials()})
+			get(t, api, recoveryCodes(map[string]any{"code": "a", "used_at": t0}, map[string]any{"code": "b"}))
+			return f.HasRecoveryCodes(ctx, "test")
+		}},
+		{name: "HasRecoveryCodes with every code used", span: "kratos.IdentityAPI.GetIdentity", expected: false, call: func(t *testing.T, api *MockIdentityAPI, f *IdentityFinder) (any, error) {
+			get(t, api, recoveryCodes(map[string]any{"code": "a", "used_at": t0}))
 			return f.HasRecoveryCodes(ctx, "test")
 		}},
 		{name: "HasRecoveryCodes without recovery codes", span: "kratos.IdentityAPI.GetIdentity", expected: false, call: func(t *testing.T, api *MockIdentityAPI, f *IdentityFinder) (any, error) {

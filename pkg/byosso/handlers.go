@@ -173,6 +173,14 @@ func (a *API) submissionFields(w http.ResponseWriter, r *http.Request) (map[stri
 // answerPick answers a submission that picks a tenant or a company sign-in.
 // It returns false when the submission is neither.
 func (a *API) answerPick(w http.ResponseWriter, r *http.Request, flow *kClient.LoginFlow, fields map[string]any) bool {
+	if !isPick(fields) {
+		return false
+	}
+	if !sameOrigin(r, a.origin) {
+		a.logger.Warnf("refused a cross-site pick on login flow %s", flow.Id)
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return true
+	}
 	r, cancel := budget(r)
 	defer cancel()
 
@@ -400,7 +408,7 @@ func NewAPI(
 
 	a.baseURL = baseURL
 	a.contextPath = fullBaseURL.Path
-	a.origin = fullBaseURL.Scheme + "://" + fullBaseURL.Host
+	a.origin = originOf(fullBaseURL)
 	a.privilegedSessionMaxAge = privilegedSessionMaxAge
 
 	a.kratos = kratos
