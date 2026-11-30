@@ -12,10 +12,20 @@ import {
 } from "@ory/client";
 import { AxiosError } from "axios";
 import { kratos } from "../api/kratos";
-import { redirectTo } from "../util/redirectTo";
+import {
+  getRedirectLabel,
+  redirectTo,
+  useLabelledRedirect,
+} from "../util/redirectTo";
 import { useRouter } from "next/router";
-import { capitalize, handleFlowError } from "../util/handleFlowError";
+import {
+  capitalize,
+  getInPlaceErrorMessage,
+  handleFlowError,
+  isKratosError,
+} from "../util/handleFlowError";
 import { FlowBackButton } from "./NavigationButtons";
+import { RedirectingNotice } from "./RedirectingNotice";
 
 interface RegisterPasswordProps {
   flow: RegistrationFlow | undefined;
@@ -28,6 +38,8 @@ export const RegisterPassword = ({ flow, setFlow }: RegisterPasswordProps) => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [flowError, setFlowError] = useState<string | null>(null);
   const router = useRouter();
+  // Set while the browser is being sent to a company sign-in.
+  const [redirectLabel, redirectWithLabel] = useLabelledRedirect();
 
   const CSRFToken = useMemo(() => {
     if (!flow) return "";
@@ -89,6 +101,12 @@ export const RegisterPassword = ({ flow, setFlow }: RegisterPasswordProps) => {
               );
 
             if (redirectAction) {
+              // The address belongs to a company sign-in: go there.
+              const label = getRedirectLabel(result);
+              if (label) {
+                redirectWithLabel(redirectAction.redirect_browser_to, label);
+                return;
+              }
               redirectTo(redirectAction.redirect_browser_to, router);
               return;
             }
@@ -98,8 +116,21 @@ export const RegisterPassword = ({ flow, setFlow }: RegisterPasswordProps) => {
         .catch((error: AxiosError<RegistrationFlow>) => {
           // Handle errors, e.g., display error messages
           console.error("Error submitting registration flow:", error);
-          if (error.response?.status === 400) {
+          if (
+            error.response?.status === 400 &&
+            !isKratosError(error.response.data)
+          ) {
             setFlow(error.response.data);
+            return;
+          }
+          const message = getInPlaceErrorMessage(error.response?.data);
+          if (message) {
+            setFlowError(message);
+            return;
+          }
+          // A Kratos error handleFlowError does not know how to recover from
+          if (isKratosError(error.response?.data)) {
+            window.location.href = `./error?id=${flow.id}`;
             return;
           }
           return Promise.reject(error);
@@ -115,8 +146,16 @@ export const RegisterPassword = ({ flow, setFlow }: RegisterPasswordProps) => {
           setIsSubmitting(false);
         });
     },
-    [password, CSRFToken, flow, router],
+    [password, CSRFToken, flow, router, redirectWithLabel, setFlow],
   );
+
+  if (redirectLabel) {
+    return (
+      <PageLayout title="Create a password">
+        <RedirectingNotice label={redirectLabel} />
+      </PageLayout>
+    );
+  }
 
   return (
     <PageLayout title="Create a password">

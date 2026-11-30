@@ -5,6 +5,7 @@
 The need for MFA at a sign-in depends on the tenant. Kratos can require MFA only for the whole deployment. With the extension enabled, Kratos is configured to hand out `aal1` sessions. Login UI decides, for the tenant of each app sign-in, if the session has done enough.
 
 A portal password alone is never enough, at any tenant. This has no setting of its own. It comes with `BYOSSO_ENABLED`, and it replaces the rule of `MFA_ENABLED`.
+
 ## Requirements
 ### Requirement: Who owes MFA
 The decision before a Hydra login accept (`tenant-sign-in-checks`) SHALL require MFA of a session according to the MFA policy of the tenant. The policy comes from the Tenant Service (`mfa_requirement`: `none` or `required`). The decision SHALL require MFA as follows:
@@ -43,7 +44,7 @@ MFA that the user did once in a session SHALL count for every tenant that the se
 - **THEN** Login UI asks for no code again
 
 ### Requirement: Asking for MFA
-When MFA is owed, the extension SHALL look for a second factor of the account. A second factor is a WebAuthn credential, an authenticator app, or recovery codes. If the look-up fails, the answer is `500`. The extension SHALL then answer according to the result.
+When MFA is owed, the extension SHALL look for a second factor of the account. A second factor is a WebAuthn credential, an authenticator app, or a recovery code that is not used. If the look-up fails, the answer is `500`. The extension SHALL then answer according to the result.
 
 If the account has a second factor, the answer is `{"error": {"id": "session_aal2_required"}, "redirect_to": "/ui/login?aal=aal2&return_to=<login page of the login challenge>"}`. The extension adds `refresh=true` for a session that is already at `aal2` without a method that counts.
 
@@ -57,9 +58,13 @@ In both cases the browser comes back to the login page of the login challenge, a
 - **AND** on return Login UI accepts the login without another code
 
 #### Scenario: Lost authenticator, recovery codes kept
-- **WHEN** the account holds recovery codes
+- **WHEN** the account holds recovery codes that are not used
 - **THEN** Login UI sends the user to the second-factor step, where Login UI accepts a recovery code
 - **AND** Login UI does not send the user to set up a new authenticator on the first factor alone
+
+#### Scenario: Every recovery code used
+- **WHEN** the account has no other second factor and has used all its recovery codes
+- **THEN** Login UI sends the browser to set up an authenticator app
 
 ### Requirement: The tenant's policy replaces the platform-wide rule
 With the extension enabled, `pkg/web` SHALL give the `pkg/kratos` and `pkg/extra` APIs the second factor policy of the extension (`byosso.SecondFactorPolicy`). It uses the option `WithSecondFactorPolicy` of each API. This policy replaces the policy of `MFA_ENABLED`, whatever `MFA_ENABLED` says. For every sign-in, it asks for no second factor and for no setup of one. Thus the handlers do not do these two things. The tenant checks decide them instead:
