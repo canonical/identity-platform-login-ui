@@ -43,7 +43,7 @@ const Verification: NextPage = () => {
     const timer = setTimeout(() => {
       setResendDisabled(false);
       clearTimeout(timer);
-    }, RESEND_CODE_TIMEOUT);
+    }, RESEND_CODE_TIMEOUT * 1000);
   };
 
   const handleSentEmailState = (flowData: VerificationFlow) => {
