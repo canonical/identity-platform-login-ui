@@ -1,5 +1,11 @@
 import { NextPage } from "next";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   UiNode,
   UiNodeInputAttributes,
@@ -37,12 +43,26 @@ const Verification: NextPage = () => {
   const RESEND_CODE_TIMEOUT = 90; // seconds
 
   const [resendDisabled, setResendDisabled] = useState<boolean>(false);
+  const resendTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearResendTimer = () => {
+    if (resendTimer.current !== null) {
+      clearTimeout(resendTimer.current);
+      resendTimer.current = null;
+    }
+  };
+
+  // Do not leave the timer pending after the page unmounts.
+  useEffect(() => clearResendTimer, []);
+
   const disableButtonWithTimeout = () => {
     setResendDisabled(true);
 
-    const timer = setTimeout(() => {
+    // Restart the countdown if a timer is already running.
+    clearResendTimer();
+    resendTimer.current = setTimeout(() => {
       setResendDisabled(false);
-      clearTimeout(timer);
+      resendTimer.current = null;
     }, RESEND_CODE_TIMEOUT * 1000);
   };
 
