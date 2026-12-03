@@ -116,7 +116,18 @@ test("backup recovery code submitted with Enter", async ({ browser, page }) => {
   await finishAuthFlow(newPage);
 });
 
-test("sign in without new backup codes before the login flow loads", async ({
+const expectButtonsDisabled = async (page: Page) => {
+  for (const name of [
+    "Generate new codes",
+    "I don't need new codes, sign in",
+  ]) {
+    await expect(
+      page.getByRole("button", { name, exact: true }),
+    ).toBeDisabled();
+  }
+};
+
+test("sign in without new backup codes waits for the login flow", async ({
   browser,
   page,
   request,
@@ -127,13 +138,14 @@ test("sign in without new backup codes before the login flow loads", async ({
     request,
   );
 
-  await clickButton(newPage, "I don't need new codes, sign in");
+  await expectButtonsDisabled(newPage);
   release();
+  await clickButton(newPage, "I don't need new codes, sign in");
 
   await finishAuthFlow(newPage);
 });
 
-test("generate new backup codes before the login flow loads", async ({
+test("generate new backup codes waits for the login flow", async ({
   browser,
   page,
   request,
@@ -147,8 +159,9 @@ test("generate new backup codes before the login flow loads", async ({
   const settingsFlow = newPage.waitForRequest(
     "**/self-service/settings/browser?*",
   );
-  await clickButton(newPage, "Generate new codes");
+  await expectButtonsDisabled(newPage);
   release();
+  await clickButton(newPage, "Generate new codes");
 
   const returnTo = new URL((await settingsFlow).url()).searchParams.get(
     "return_to",

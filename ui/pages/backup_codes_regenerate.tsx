@@ -5,7 +5,6 @@ import { Button } from "@canonical/react-components";
 import { useRouter } from "next/router";
 import { kratos } from "../api/kratos";
 import { handleFlowError } from "../util/handleFlowError";
-import { getSameOriginUrl } from "../util/redirectTo";
 import { LoginFlow } from "@ory/client";
 
 const BackupCodesRegenerate: NextPage = () => {
@@ -13,7 +12,7 @@ const BackupCodesRegenerate: NextPage = () => {
   const [isFlowSettled, setIsFlowSettled] = useState(false);
 
   const router = useRouter();
-  const { flow: flowId, return_to: returnToParam } = router.query;
+  const { flow: flowId } = router.query;
 
   useEffect(() => {
     // If the router is not ready yet, or we already have a flow, do nothing.
@@ -31,13 +30,11 @@ const BackupCodesRegenerate: NextPage = () => {
     }
   }, [flowId, router, router.isReady, flow]);
 
-  // The backend puts the URL to return to in the query, with the login
-  // challenge of an app sign-in. Use it first: it is there before the flow is
-  // fetched, so a quick click does not lose the challenge.
-  const returnTo = router.isReady
-    ? (getSameOriginUrl(returnToParam) ?? flow?.return_to)
-    : undefined;
-  const isReady = router.isReady && (!!returnTo || !flowId || isFlowSettled);
+  // Only trust the return_to of the Kratos flow, which Kratos checks against
+  // its allowed URLs. Keep the buttons disabled until the flow is fetched, so
+  // a quick click does not lose the login challenge.
+  const returnTo = flow?.return_to;
+  const isReady = router.isReady && (!flowId || isFlowSettled);
   const signInUrl = returnTo ?? "./login";
   const setupUrl = returnTo
     ? `./setup_backup_codes?return_to=${encodeURIComponent(returnTo)}`
