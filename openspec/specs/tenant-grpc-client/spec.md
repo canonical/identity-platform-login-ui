@@ -1,7 +1,8 @@
 # tenant-grpc-client Specification
 
 ## Purpose
-TBD - created by archiving change grpc-tenant-service-client. Update Purpose after archive.
+Resolve tenant lookups by email, identity ID, or login flow in `pkg/tenants.Service` through the generated `TenantServiceClient` gRPC client from `github.com/canonical/identity-platform-api` over a configurable gRPC target address behind a narrow local interface.
+
 ## Requirements
 ### Requirement: Tenant lookup via gRPC client
 `pkg/tenants.Service` SHALL use the `TenantServiceClient` gRPC interface from `github.com/canonical/identity-platform-api` to resolve tenant lookups, replacing the hand-rolled HTTP client.

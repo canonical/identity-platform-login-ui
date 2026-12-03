@@ -6,7 +6,7 @@ The login, registration, settings and consent handlers serve every deployment. A
 
 ## Requirements
 ### Requirement: Extension hooks with a default that does nothing
-`pkg/kratos` SHALL define `ExtensionInterface` with the hooks listed below. `pkg/extra` SHALL define an `ExtensionInterface` with the hook `GateConsent`. `kratos.NewAPI` and `extra.NewAPI` SHALL use a `NoOpExtension` unless the option `WithExtension` is passed. The `NoOpExtension` MUST return flows unchanged and MUST NOT answer a request. The `NoOpExtension` MUST report that it does not handle session logins, and MUST NOT refuse a consent. When a hook reports that it answered, the handler MUST write nothing more and MUST return.
+`pkg/kratos` SHALL define `ExtensionInterface` with the hooks below, and `pkg/extra` SHALL define `ExtensionInterface` with `GateConsent`. Unless `WithExtension` is passed, `kratos.NewAPI` and `extra.NewAPI` SHALL use `NoOpExtension`, which MUST return flows unchanged, MUST NOT answer requests, MUST report it does not handle session logins, and MUST NOT refuse consent. When any hook reports it answered, the handler MUST write nothing more and return.
 
 #### Scenario: No extension is configured
 - **WHEN** the APIs are built without `WithExtension`
@@ -16,28 +16,35 @@ The login, registration, settings and consent handlers serve every deployment. A
 - **WHEN** `BeforeAcceptLogin` returns `true`
 - **THEN** the handler returns and does not call `AcceptLoginRequest`
 
-### Requirement: Hook call sites
-The handlers SHALL call the hooks at these points and nowhere else:
+### Requirement: Login browser and flow hydration hook call sites
+Under `/api/kratos/self-service`, handlers SHALL call these hooks only as follows:
 
-| hook | endpoint (under `/api/kratos/self-service` unless given in full) | point |
-|---|---|---|
-| `HandlesSessionLogin`, `HandleSessionLogin` | `GET /login/browser` | the request has a Kratos session and a `login_challenge`. The handler calls the hooks after its session checks (email verification, MFA set-up, WebAuthn set-up), in place of its tenant selection and its check of Hydra's `skip` |
-| `HydrateLoginFlow` | `GET /login/flows`, `GET /login/browser` | before the handler writes a fetched flow. For a flow that the handler just created, only when the flow has no login challenge and the handler returns it as JSON |
-| `BeforeTenantSelection` | `POST /login/id-first` | after Kratos took the identifier step, with multi-tenancy on, before the handler selects a tenant from the email |
-| `InterceptLoginSubmission` | `POST /login` | after the handler fetched the flow and before it parses the body. The hook returns the request that the handler continues with |
-| `HandlesSessionLogin` | `POST /login` | after the submission, at the point where the handler otherwise asks its tenant resolver if the session must select a tenant. When the extension handles session logins, the handler does not ask the resolver, and the state cookie reaches `BeforeAcceptLogin` as the handler read it |
-| `BeforeAcceptLogin` | wherever the handlers call `AcceptLoginRequest` | right before that call, with the session, the login challenge and the state cookie |
-| `InterceptRegistrationSubmission` | `POST /registration` | before the handler parses the body |
-| `InterceptSettingsSubmission` | `POST /settings` | before the handler parses the body |
-| `HydrateSettingsFlow` | `GET /settings/browser`, `GET /settings/flows`, `POST /settings` | every settings flow that the handler returns to the browser |
-| `GateConsent` (`pkg/extra`) | `GET /api/consent` | after the handler read the session and the consent request, before it accepts the consent |
-
-When `GateConsent` returns a URL, the consent handler MUST answer `{"redirect_to": <URL>}`. When `GateConsent` returns an error, the consent handler MUST answer `403`. In both cases the consent handler MUST NOT accept the consent.
+- `HandlesSessionLogin`, `HandleSessionLogin` (`GET /login/browser`): with a Kratos session and `login_challenge`, after session checks (email verification, MFA, WebAuthn set-up), replacing tenant selection and Hydra `skip`.
+- `HydrateLoginFlow` (`GET /login/flows`, `GET /login/browser`): before writing a fetched flow, or a newly created JSON flow with no login challenge.
 
 #### Scenario: Login page with a session and a login challenge
 - **WHEN** the extension reports `HandlesSessionLogin` and none of the handler's session checks redirects
 - **THEN** the handler calls `HandleSessionLogin` and returns
 - **AND** the handler does not consult the tenant resolver or Hydra's `skip`
+
+#### Scenario: A session check redirects first
+- **WHEN** the session's email is unverified and `VERIFICATION_ENABLED` is on
+- **THEN** the handler answers with its verification redirect
+- **AND** the handler does not call `HandleSessionLogin`
+
+### Requirement: Login submission hook call sites
+Under `/api/kratos/self-service`, handlers SHALL call these submission hooks only as follows:
+
+- `BeforeTenantSelection` (`POST /login/id-first`): after the Kratos identifier step with multi-tenancy on, before selecting a tenant from the email.
+- `InterceptLoginSubmission` (`POST /login`): after fetching the flow and before parsing the body; it returns the request the handler continues with.
+
+#### Scenario: Login submission intercepted before parsing
+- **WHEN** `POST /login` fetches the flow
+- **THEN** the handler calls `InterceptLoginSubmission` before parsing the body
+- **AND** the handler continues with the returned request
+
+### Requirement: Post-login and accept hook call sites
+On `POST /login` after submission, where the handler would ask its tenant resolver if the session needs tenant selection, it SHALL check `HandlesSessionLogin`. When true, it MUST NOT ask the resolver, and the state cookie MUST reach `BeforeAcceptLogin` as read. Wherever handlers call `AcceptLoginRequest`, they SHALL call `BeforeAcceptLogin` right before it with the session, login challenge, and state cookie.
 
 #### Scenario: A first factor submitted with no tenant in the state cookie
 - **WHEN** the extension reports `HandlesSessionLogin`
@@ -46,13 +53,26 @@ When `GateConsent` returns a URL, the consent handler MUST answer `{"redirect_to
 - **THEN** the handler does not call the tenant resolver's `NeedsTenantSelection`
 - **AND** the handler calls `BeforeAcceptLogin` with a state cookie that names no tenant
 
-#### Scenario: A session check redirects first
-- **WHEN** the session's email is unverified and `VERIFICATION_ENABLED` is on
-- **THEN** the handler answers with its verification redirect
-- **AND** the handler does not call `HandleSessionLogin`
+### Requirement: Registration and settings hook call sites
+Under `/api/kratos/self-service`, handlers SHALL call these registration and settings hooks only as follows:
+
+- `InterceptRegistrationSubmission` (`POST /registration`): before parsing the body.
+- `InterceptSettingsSubmission` (`POST /settings`): before parsing the body.
+- `HydrateSettingsFlow` (`GET /settings/browser`, `GET /settings/flows`, `POST /settings`): on every settings flow returned to the browser.
+
+#### Scenario: Settings flow hydrated before returning
+- **WHEN** `GET /settings/browser`, `GET /settings/flows`, or `POST /settings` returns a settings flow to the browser
+- **THEN** the handler calls `HydrateSettingsFlow` on that flow before writing the response
+
+### Requirement: Consent hook call site
+In `pkg/extra`, `GET /api/consent` SHALL call `GateConsent` only after reading the session and consent request and before accepting consent. When `GateConsent` returns a URL, the handler MUST answer `{"redirect_to": <URL>}`. When it returns an error, the handler MUST answer `403`. In both cases the handler MUST NOT accept the consent.
 
 #### Scenario: The consent hook rejects
 - **WHEN** `GateConsent` returns a URL
 - **THEN** the response is `{"redirect_to": <URL>}`
 - **AND** the handler does not call `AcceptOAuth2ConsentRequest`
 
+#### Scenario: The consent hook returns an error
+- **WHEN** `GateConsent` returns an error
+- **THEN** the response is `403`
+- **AND** the handler does not call `AcceptOAuth2ConsentRequest`

@@ -20,11 +20,18 @@ When accepting a consent request, the Login UI SHALL read every `resource` query
 - **THEN** no resource indicator is granted and the consent is accepted with Hydra's requested audience unchanged
 
 ### Requirement: Resource indicators are restricted to the client's registered audience
-The Login UI SHALL grant a syntactically valid resource indicator as access token audience only if the OAuth 2.0 client of the consent request has a registered `audience` entry that permits it. An entry permits an indicator when both parse as URIs and either the two are byte-equal, or their scheme, host and opaque part are equal and the entry's path, with trailing slashes removed, equals the indicator's path or is a prefix of it ending on a path segment boundary. Query components SHALL NOT take part in the comparison. A client with no registered `audience` SHALL receive no resource-derived audience.
+The Login UI SHALL grant a syntactically valid resource indicator as access token audience only if the consent request's OAuth 2.0 client has a registered `audience` entry that permits it. A client with no registered `audience` SHALL receive no resource-derived audience.
 
 #### Scenario: Exact registered audience
 - **WHEN** the client is registered with audience `https://mcp.example/sse` and the authorization URL contains `resource=https://mcp.example/sse`
 - **THEN** the issued access token's `aud` contains `https://mcp.example/sse`
+
+#### Scenario: Empty registered audience
+- **WHEN** the client has no registered audience and the authorization URL contains any `resource` value
+- **THEN** no resource-derived audience is granted
+
+### Requirement: Registered audience URI matching rules
+A registered `audience` entry SHALL permit a resource indicator only when both parse as URIs and either they are byte-equal, or their scheme, host, and opaque part are equal and the entry's path (with trailing slashes removed) equals the indicator's path or is a prefix of it ending on a path segment boundary. Query components SHALL NOT take part in the comparison.
 
 #### Scenario: Path below a registered audience
 - **WHEN** the client is registered with audience `https://api.example/v1` and the authorization URL contains `resource=https://api.example/v1/orders`
@@ -41,10 +48,6 @@ The Login UI SHALL grant a syntactically valid resource indicator as access toke
 #### Scenario: Opaque URI mismatch
 - **WHEN** the client is registered with audience `urn:example:a` and the authorization URL contains `resource=urn:example:b`
 - **THEN** `urn:example:b` is dropped
-
-#### Scenario: Empty registered audience
-- **WHEN** the client has no registered audience and the authorization URL contains any `resource` value
-- **THEN** no resource-derived audience is granted
 
 ### Requirement: Granted audience composition
 The granted access token audience SHALL be Hydra's `requested_access_token_audience` in its original order, followed by each permitted resource indicator in request order, with a permitted indicator omitted when the granted audience already contains an equal string. The Login UI SHALL NOT remove or reorder any audience Hydra requested.
