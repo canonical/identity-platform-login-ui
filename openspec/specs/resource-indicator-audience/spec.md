@@ -31,7 +31,7 @@ The Login UI SHALL grant a syntactically valid resource indicator as access toke
 - **THEN** no resource-derived audience is granted
 
 ### Requirement: Registered audience URI matching rules
-A registered `audience` entry SHALL permit a resource indicator only when both parse as URIs and either they are byte-equal, or their scheme, host, and opaque part are equal and the entry's path (with trailing slashes removed) equals the indicator's path or is a prefix of it ending on a path segment boundary. Query components SHALL NOT take part in the comparison.
+A registered `audience` entry SHALL permit a resource indicator when, and only when, both parse as URIs and either they are byte-equal, or their scheme, host, and opaque part are equal and the entry's path (with trailing slashes removed) equals the indicator's path or is a prefix of it ending on a path segment boundary. Query components SHALL NOT take part in the comparison.
 
 #### Scenario: Path below a registered audience
 - **WHEN** the client is registered with audience `https://api.example/v1` and the authorization URL contains `resource=https://api.example/v1/orders`

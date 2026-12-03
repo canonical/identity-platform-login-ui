@@ -25,7 +25,7 @@ Login UI SHALL read `KRATOS_PRIVILEGED_SESSION_MAX_AGE` (default `1h`), the max 
 - **THEN** Login UI dials the SSO gRPC channel on startup and closes it at shutdown
 
 ### Requirement: Per-tenant MFA and Kratos prerequisites
-Per-tenant MFA has no setting of its own. While `BYOSSO_ENABLED` is `true`, MFA per tenant (`tenant-mfa`) SHALL replace the platform-wide rule and `MFA_ENABLED` SHALL have no effect. Kratos MUST run with `session.whoami.required_aal: aal1` (Login UI cannot check that), and `OIDC_WEBAUTHN_SEQUENCING_ENABLED` MUST be `false`.
+Per-tenant MFA has no setting of its own. While `BYOSSO_ENABLED` is `true`, MFA per tenant (`tenant-mfa`) SHALL replace the platform-wide rule and `MFA_ENABLED` SHALL have no effect. With the extension on, Kratos MUST also run with `session.whoami.required_aal: aal1` (`tenant-mfa`; Login UI cannot check that), and `OIDC_WEBAUTHN_SEQUENCING_ENABLED` MUST be `false`.
 
 #### Scenario: Platform-wide MFA setting ignored when enabled
 - **WHEN** `BYOSSO_ENABLED=true` and `MFA_ENABLED=true`
@@ -55,7 +55,7 @@ The last case conflicts because `OIDC_WEBAUTHN_SEQUENCING_ENABLED` asks every ex
 - The tenant service or SSO service gRPC client is missing.
 - `BASE_URL` does not parse.
 
-`web.NewRouter` MUST NOT fall back to a router without the extension. Multi-tenancy alone keeps its existing fallback to a no-op resolver with a warning when its client is missing.
+`web.NewRouter` MUST NOT fall back to a router without the extension. Multi-tenancy alone keeps its existing fallback to a resolver that does nothing, with a warning, when its client is missing.
 
 #### Scenario: Enabled, but the client of the tenant service was not built
 - **WHEN** the router is built with the extension enabled and no client of the tenant service

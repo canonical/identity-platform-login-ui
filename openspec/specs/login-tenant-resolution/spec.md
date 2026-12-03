@@ -7,7 +7,7 @@ With multi-tenancy enabled, a login is accepted for a user and for one of that u
 ## Requirements
 
 ### Requirement: The tenants of the user decide the tenant of a login
-With multi-tenancy enabled, the Login UI SHALL decide the tenant of a login from the tenants looked up for the user: no tenant gets no tenant, one tenant gets that tenant, and several tenants require a selection. The tenant passed to Hydra when accepting the login SHALL be one of the tenants looked up for the accepted session, or absent.
+With multi-tenancy enabled, the Login UI SHALL decide the tenant of a login from the tenants looked up for the user: a user with no tenant gets no tenant, a user with exactly one tenant gets that tenant, and a user with several tenants selects one. The tenant passed to Hydra when accepting the login SHALL be one of the tenants looked up for the accepted session, or absent.
 
 #### Scenario: A user with no tenant signs in after the email of a user with one
 - **WHEN** the email of a user with one tenant is entered for a client's login, the login request is opened again, and a user with no tenant enters their email and signs in

@@ -6,7 +6,7 @@
 
 ## Requirements
 ### Requirement: Determining tenants that admit a registration
-Before Kratos handles `POST /api/kratos/self-service/registration` with `traits.email` (nested or flat, per `company-sign-in`), the extension SHALL call `ListSignInTenants`, keep auto-join candidates and pending invitations, and call `GetSignInContext` (`tenant_id`, `email`) for each. A tenant admits a non-member by auto-join, or by pending invitation when no account holds the address and enforcement is `required`. If none admits, it MUST NOT answer.
+Before Kratos handles `POST /api/kratos/self-service/registration` with `traits.email` (nested or flat, per `company-sign-in`), the extension SHALL call `ListSignInTenants`, keep auto-join candidates and pending invitations, and call `GetSignInContext` (`tenant_id`, `email`) for each. A tenant admits a non-member by auto-join, or by pending invitation when no account holds the address and enforcement is `required`. If no tenant admits, the hook MUST NOT answer.
 
 #### Scenario: Ordinary address
 - **WHEN** no tenant invited the address and no auto-join admits it
@@ -45,7 +45,7 @@ The extension MUST refuse with `400` a registration submission that carries the 
 - **AND** the extension does not pass the submission on to Kratos
 
 ### Requirement: Routing registration for one admitting tenant
-With one admitting tenant, the extension SHALL answer itself by calling `ListOptions` (`503` `sso_unavailable` on failure; `403` `sso_not_applicable` if empty), then reading the registration flow (answering as handlers do if unreadable). It SHALL create a login flow without the Kratos session cookie returning to the registration's login challenge page, or `/api/v0/sso/complete?return_to=<return_to of the registration flow>` if none.
+With one admitting tenant, the extension SHALL answer the submission itself. It calls `ListOptions` (`503` `sso_unavailable` on failure; `403` `sso_not_applicable` if empty) and reads the registration flow; if it cannot, it starts no company sign-in and answers as handlers do. It SHALL create, without the Kratos session cookie, a login flow returning to the login page of the registration's login challenge or, with none, to `/api/v0/sso/complete?return_to=<return_to of the registration flow>`.
 
 #### Scenario: No company sign-in applies
 - **WHEN** the admitting tenant has no company sign-in for the address
@@ -53,10 +53,10 @@ With one admitting tenant, the extension SHALL answer itself by calling `ListOpt
 - **AND** the extension offers no password registration in its place
 
 ### Requirement: Starting single or multiple company sign-in options
-On that created login flow, the option count SHALL determine the next step:
+On the login flow created for one admitting tenant, the number of company sign-ins SHALL decide the next step:
 
-- One option: start an attempt with the join mark and answer `200` with `redirect_to`, `redirect_label`, and `continue_with` entry `redirect_browser_to`; the page shows "Redirecting to <label>…".
-- Several options: store flow, tenant, address, and `return_to` in the registration cookie and open that login page, showing only the tenant's company sign-ins.
+- One: start an attempt with the join mark and answer `200` with `redirect_to`, `redirect_label`, and `continue_with` entry `redirect_browser_to`; the registration page shows "Redirecting to <label>…".
+- Several: store the login flow, tenant, address, and `return_to` in the registration cookie and open that flow's login page, showing only the tenant's company sign-ins.
 
 #### Scenario: Address in an auto-join domain
 - **WHEN** a user with no account submits an address that the auto-join of one tenant admits
@@ -67,10 +67,10 @@ On that created login flow, the option count SHALL determine the next step:
 #### Scenario: Tenant offers several company sign-ins
 - **WHEN** an admitting tenant has several company sign-in options for the address
 - **THEN** the extension stores the login flow, tenant, address, and `return_to` in the registration cookie
-- **AND** the browser opens that login page showing only the tenant's company sign-ins
+- **AND** the browser opens the login page of that flow, showing only the tenant's company sign-ins
 
 ### Requirement: Choosing among several admitting tenants
-With several admitting tenants, the login page of the created flow SHALL first list only those tenants. A tenant pick MUST name a tenant that still admits the address, or the extension MUST answer `403` "tenant not allowed". If no tenant admits the address when the page is laid out, the flow SHALL instead carry error `1990004` "No tenant accepts this address any more. Start creating your account again."
+With several admitting tenants, the login page of a login flow created as for one admitting tenant SHALL first list only those tenants. A tenant pick MUST name a tenant that still admits the address, or the extension MUST answer `403` "tenant not allowed". If no tenant admits the address when the page is laid out, the flow SHALL instead carry error `1990004` "No tenant accepts this address any more. Start creating your account again."
 
 #### Scenario: The tenants stopped admitting the address
 - **WHEN** the login page of a registration that several tenants admitted is laid out

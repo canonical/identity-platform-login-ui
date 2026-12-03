@@ -17,9 +17,9 @@ The login, registration, settings and consent handlers serve every deployment. A
 - **THEN** the handler returns and does not call `AcceptLoginRequest`
 
 ### Requirement: Login browser and flow hydration hook call sites
-Under `/api/kratos/self-service`, handlers SHALL call these hooks only as follows:
+Under `/api/kratos/self-service`, handlers SHALL call these hooks on these endpoints only as follows:
 
-- `HandlesSessionLogin`, `HandleSessionLogin` (`GET /login/browser`): with a Kratos session and `login_challenge`, after session checks (email verification, MFA, WebAuthn set-up), replacing tenant selection and Hydra `skip`.
+- `HandlesSessionLogin`, `HandleSessionLogin` (`GET /login/browser`): with a Kratos session and `login_challenge`, after session checks (email verification, MFA set-up, WebAuthn set-up), replacing tenant selection and Hydra `skip`.
 - `HydrateLoginFlow` (`GET /login/flows`, `GET /login/browser`): before writing a fetched flow, or a newly created JSON flow with no login challenge.
 
 #### Scenario: Login page with a session and a login challenge
@@ -44,7 +44,7 @@ Under `/api/kratos/self-service`, handlers SHALL call these submission hooks onl
 - **AND** the handler continues with the returned request
 
 ### Requirement: Post-login and accept hook call sites
-On `POST /login` after submission, where the handler would ask its tenant resolver if the session needs tenant selection, it SHALL check `HandlesSessionLogin`. When true, it MUST NOT ask the resolver, and the state cookie MUST reach `BeforeAcceptLogin` as read. Wherever handlers call `AcceptLoginRequest`, they SHALL call `BeforeAcceptLogin` right before it with the session, login challenge, and state cookie.
+Under `/api/kratos/self-service`, on `POST /login` after submission, handlers SHALL check `HandlesSessionLogin` only where they would ask the tenant resolver if the session needs tenant selection. When true, they MUST NOT ask the resolver, and the state cookie MUST reach `BeforeAcceptLogin` as read. Handlers SHALL call `BeforeAcceptLogin` only right before each `AcceptLoginRequest` call, with the session, login challenge, and state cookie.
 
 #### Scenario: A first factor submitted with no tenant in the state cookie
 - **WHEN** the extension reports `HandlesSessionLogin`

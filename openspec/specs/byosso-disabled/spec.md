@@ -5,11 +5,11 @@
 Most deployments will run this code with the extension off. For those deployments, this change must make no difference. The frontend is one bundle for every deployment, so what the frontend gained must stay out of sight there. This spec states both guarantees. A difference that a user of such a deployment can notice is a defect, unless it is the one named here.
 ## Requirements
 ### Requirement: Backend handlers and routes are unchanged with the flag off
-With `BYOSSO_ENABLED` false, backend handlers and routes SHALL behave as before:
+With `BYOSSO_ENABLED` false, backend handlers and routes SHALL behave as before this change:
 
-- `pkg/kratos` and `pkg/extra` run with a no-op extension; no hook answers a request or changes a flow, and handler tenant selection with Hydra's `skip` decides the login page with a session.
+- `pkg/kratos` and `pkg/extra` run with the extension that does nothing; no hook answers a request or changes a flow, and handler tenant selection with Hydra's `skip` decides the login page with a session.
 - `GET /api/v0/sso/complete` is not registered.
-- The Kratos service is not decorated; handlers use `MFA_ENABLED`.
+- The Kratos service is not decorated; the handlers use the second factor policy of `MFA_ENABLED`.
 - Hydra login accept and consent are unchanged.
 
 #### Scenario: Sign-in to an app with the flag off

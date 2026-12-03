@@ -41,9 +41,9 @@ From `ListSignInTenants`, the extension SHALL route `POST /api/kratos/self-servi
 - **AND** the login page shows the first factors that Kratos lists for the account
 
 ### Requirement: An unknown address keeps the answer of Kratos
-When Kratos refuses the identifier step (message `4000037`), the extension MUST NOT reveal more for an unheld address than Kratos does, checking accounts via Kratos admin `ListIdentities` (by credentials identifier):
+When Kratos refuses the identifier step (message `4000037`), the extension MUST NOT reveal more than Kratos does about an address that nobody holds, checking accounts via Kratos admin `ListIdentities` (by credentials identifier):
 
-- Tenant admits it (pending invitation or auto-join): offer tenants, removing the refusal and identifier step.
+- Tenant admits it (pending invitation or auto-join): offer the tenants as for an account, removing the refusal and identifier step.
 - No tenant, no account: return the flow unchanged.
 - No tenant, account exists: show the recovery prompt.
 
@@ -52,7 +52,7 @@ When Kratos refuses the identifier step (message `4000037`), the extension MUST 
 - **THEN** the page shows the flow and the message of Kratos, unchanged
 
 ### Requirement: Building a chosen tenant's login flow
-For a login challenge with a bound tenant, `GET /api/kratos/self-service/login/flows` SHALL call `GetSignInContext` (`tenant_id`, `email`) and, only when active bindings apply to the address, `ListOptions` (`connection_ids`).
+For a login challenge with a bound tenant, `GET /api/kratos/self-service/login/flows` SHALL call the Tenant Service's `GetSignInContext` (`tenant_id`, `email`) and, only when active bindings apply to the address, the SSO service's `ListOptions` (`connection_ids`).
 
 By enforcement: `off` (including personal tenants or no active binding) shows Kratos first factors only; `optional` adds company sign-ins; `required` removes every Kratos first-factor node and shows company sign-ins only.
 
@@ -89,7 +89,7 @@ The login page SHALL post a pick with only its own field and the CSRF token, lea
 - **AND** the extension answers without submitting to Kratos
 
 ### Requirement: Validating `sso_tenant` and `sso_tenant_reset`
-For `sso_tenant`, the flow MUST have a login challenge (else `400`) and the address MUST be a member of or admitted to the tenant (else `403` "tenant not allowed"); the extension then binds the tenant or starts its only required company sign-in, as after the email.
+For `sso_tenant`, the flow MUST have a login challenge (else `400`) and the address MUST be a member of or admitted to the tenant (else `403` "tenant not allowed"); the extension then binds the tenant or starts the tenant's only company sign-in, as for one tenant in "Routing by the number of available tenants".
 
 For `sso_tenant_reset`, the extension SHALL remove the tenant binding and show the tenant list again.
 
@@ -102,7 +102,7 @@ For `sso_tenant_reset`, the extension SHALL remove the tenant binding and show t
 - **THEN** the extension removes the tenant binding and shows the tenant list again
 
 ### Requirement: Validating `sso_connection` picks
-For `sso_connection`, a tenant MUST be chosen and the connection MUST be one of its active bindings applying to the address (else `403` "Provider not allowed").
+For `sso_connection`, a tenant MUST be chosen for the flow. The connection MUST be one of the chosen tenant's active bindings applying to the address (else `403` "Provider not allowed").
 
 Because the state cookie holding the chosen tenant lives `COOKIE_TTL`, a flow with a login challenge and address whose binding expired SHALL answer `{"redirect_to": <login page of the flow>}` to list tenants again. A flow bound to "no tenant" or without an address MUST answer `400`.
 

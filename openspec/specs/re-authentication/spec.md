@@ -19,7 +19,7 @@ The extension SHALL read `prompt` and `max_age` from the `request_url` of the Hy
 - **THEN** the login is accepted with no prompt, in both cases: Hydra remembers the user, or Hydra does not
 
 ### Requirement: When a fresh first factor is owed
-A session SHALL owe a fresh first factor when the request has `prompt=login`, or when `max_age` is shorter than the time since the session's first authentication method completed (using `authenticated_at` if the method carries no time). A session SHALL NOT owe a fresh first factor when its first factor started for this login request, as proven by the fresh mark.
+A session SHALL owe a fresh first factor when the request has `prompt=login`, or when `max_age` is shorter than the time since the session's first authentication method completed. A session SHALL NOT owe a fresh first factor when its first factor started for this login request, as proven by the fresh mark.
 
 #### Scenario: `prompt=login` with a password session
 - **WHEN** an app sends `prompt=login` and the browser has a session from a portal password
@@ -33,7 +33,7 @@ A session SHALL owe a fresh first factor when the request has `prompt=login`, or
 - **AND** `max_age=60` asks for a fresh first factor
 
 ### Requirement: Freshness proof from the fresh mark
-The fresh mark SHALL record three values: the hash of the login challenge, the session id present when the first factor started (none if absent), and the time Kratos issued that login flow. A session is fresh only when the mark is for this login challenge, the session id differs from the mark's id, and the session's first factor completed at or after the mark's time. A mark with no time MUST NOT make a session fresh.
+The fresh mark SHALL record the hash of the login challenge, the id of the session the browser had when the first factor started (none if it sent none), and the time Kratos issued the login flow the first factor began on. A session is fresh only when the mark is for this login challenge, its id differs from the mark's id, and its first factor completed at or after the mark's time (`authenticated_at` if the first method carries no time). A mark with no time MUST NOT make a session fresh.
 
 #### Scenario: The login request opened again
 - **WHEN** an app sends `prompt=login` or `max_age=0`, and the browser has a session
@@ -65,7 +65,7 @@ The mark set in the current request also counts, because a password completes in
 - **AND** the extension clears `login_ui_sso_fresh` when accepting the login
 
 ### Requirement: A company sign-in passes the request on
-A fresh first factor SHALL be what the tenant offers (company sign-in if required). For company sign-ins started from the sign-in screen or pre-accept checks, `StartAttempt` SHALL set `reauthenticate: true` when `prompt=login`, `max_age` is exceeded by the session, or `max_age=0` with no session (and always for `connected-accounts` refresh). The SSO service asks the IdP for a fresh login, which the IdP may ignore; no service verifies it.
+A fresh first factor SHALL be what the tenant offers (company sign-in if required). For company sign-ins started from the sign-in screen or pre-accept checks, `StartAttempt` SHALL set `reauthenticate: true` when `prompt=login`, `max_age` is exceeded by the session, or `max_age=0` with no session. A sign-in again for a settings change (`connected-accounts`) SHALL always set it. The SSO service asks the identity provider for a fresh login; the provider can ignore it, and no service checks it.
 
 #### Scenario: `prompt=login` at a tenant that requires company sign-in
 - **WHEN** the user has a session from the company sign-in of that tenant, and the app sends `prompt=login`
@@ -73,7 +73,7 @@ A fresh first factor SHALL be what the tenant offers (company sign-in if require
 - **AND** Login UI accepts the session that comes back
 
 ### Requirement: Another user remembered by Hydra
-When the Hydra login request names a remembered subject different from the Kratos session's account, the extension MUST NOT accept. Instead, it SHALL revoke that Hydra login session by `sid` (`RevokeOAuth2LoginSessions`, with back-channel logout to the other user's apps) and answer `{"redirect_to": <request_url of the login request>}` so authorization restarts for the current user. If the revoke fails, it MUST answer `500`.
+When the Hydra login request names a remembered subject other than the Kratos session's account, the extension MUST NOT accept (Hydra would restart the request with `prompt=login` and re-ask the first factor). Instead, it SHALL end that Hydra login session by `sid` (`RevokeOAuth2LoginSessions`, with back-channel logout to the other user's apps) and answer `{"redirect_to": <request_url of the login request>}` so authorization restarts for this user. If the revoke fails, it MUST answer `500`.
 
 #### Scenario: A colleague signs in on the same browser
 - **WHEN** user A signed in to an app earlier

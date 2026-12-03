@@ -14,7 +14,7 @@ A pending invitation gives a user the right to become a member. A tenant's auto-
 - **AND** the extension creates no membership
 
 ### Requirement: Joining a tenant just before accepting a Hydra login
-Once an admitted non-member passes all checks with a verified address (`tenant-sign-in-checks`), the extension SHALL call `JoinTenant` (`tenant_id`, `identity_id`) and accept the Hydra login only after it succeeds. It MUST NOT call `JoinTenant` before checks pass, while unverified, or for a member. If `JoinTenant` returns `NOT_ADMITTED`, it MUST answer `403` (`tenant_not_a_member`); if unreachable, `503`; in both cases accepting nothing.
+Once an admitted non-member passes all checks with a verified address (`tenant-sign-in-checks`), the extension SHALL call `JoinTenant` (`tenant_id`, `identity_id`) and accept the Hydra login only after it succeeds. It MUST NOT call `JoinTenant` before checks pass, while unverified, or for a member. If `JoinTenant` returns `NOT_ADMITTED`, it MUST answer `403` (error id `tenant_not_a_member`); if it cannot reach the tenant service, `503`; in both cases accepting nothing.
 
 #### Scenario: Invitation accepted by signing in
 - **WHEN** an account with a pending invitation to a tenant with enforcement `off` signs in to that tenant
@@ -28,12 +28,19 @@ Once an admitted non-member passes all checks with a verified address (`tenant-s
 - **AND** the extension accepts no login
 
 ### Requirement: Joining a tenant on standalone registration completion
-When a registration company sign-in has no waiting app, its sign-in cookie carries a join mark. `GET /api/v0/sso/complete` SHALL call `JoinTenant` after confirming the attempt and only when the session's address is verified, answering `403` for `NOT_ADMITTED` and `503` for any other failure. If the address is not yet verified, the extension MUST NOT join; the account joins on its first app sign-in after verifying its address.
+When a registration company sign-in has no waiting app, its sign-in cookie carries a join mark. For such a sign-in, `GET /api/v0/sso/complete` SHALL call `JoinTenant` after confirming the attempt and only when the session's address is verified, answering `403` for `NOT_ADMITTED` and `503` for any other failure. If the address is not yet verified, the extension MUST NOT join; the account joins at its first sign-in to the tenant from an app, which verifies the address first.
 
 #### Scenario: Standalone registration with verified address
 - **WHEN** `GET /api/v0/sso/complete` confirms a sign-in carrying the join mark and the session's address is verified
 - **THEN** the extension calls `JoinTenant`
-- **AND** it answers `403` for `NOT_ADMITTED` or `503` for any other failure
+
+#### Scenario: Standalone registration no longer admitted
+- **WHEN** `JoinTenant` answers `NOT_ADMITTED` on `GET /api/v0/sso/complete`
+- **THEN** the response is `403`
+
+#### Scenario: Standalone registration join fails
+- **WHEN** `JoinTenant` fails for any other reason on `GET /api/v0/sso/complete`
+- **THEN** the response is `503`
 
 #### Scenario: Standalone registration with unverified address
 - **WHEN** `GET /api/v0/sso/complete` confirms a sign-in carrying the join mark while the address is not verified

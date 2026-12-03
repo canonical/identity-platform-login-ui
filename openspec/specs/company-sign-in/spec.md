@@ -44,7 +44,7 @@ To start a company sign-in, Login UI SHALL do these steps in order:
 
 1. Call `StartAttempt` (`tenant_id`, `email`, `connection_id`, `reauthenticate`). Answer `NOT_APPLICABLE` with `403` `sso_not_applicable`, and other failures with `503` `sso_unavailable`.
 2. Submit the flow to Kratos.
-3. Write the sign-in cookie; for a login challenge, bind the tenant in the state cookie and write the fresh cookie.
+3. Write the sign-in cookie; for a login challenge, bind the tenant to the login challenge in the state cookie and write the fresh cookie.
 4. Expire the Kratos session cookie.
 5. Return the redirect.
 
@@ -67,12 +67,22 @@ The flow MUST return to a Login UI URL: the login challenge's login page, or `/a
 ### Requirement: Handling Kratos errors during company sign-in
 Login UI SHALL pass a Kratos error that carries an id on to the frontend (`400` with the error as JSON), matching how handlers pass their own submission errors. Any other failure, or an answer naming no redirect, MUST return `500`.
 
-Login and registration pages SHALL act on an id they know: follow a redirect Kratos names, restart an expired flow, and go to the error page for any other id.
+Login and registration pages SHALL act on an id they know: they follow a redirect that Kratos names and start an expired flow again. For any other id, the pages SHALL go to the error page.
 
-#### Scenario: Kratos returns an error with an id
-- **WHEN** Kratos refuses the `byo-sso` submission with an error object carrying an id
+#### Scenario: Kratos returns a redirect error id
+- **WHEN** Kratos refuses the `byo-sso` submission with a known error id naming a redirect
 - **THEN** Login UI returns `400` with that error as JSON
-- **AND** the login or registration page follows a Kratos redirect, restarts an expired flow, or goes to the error page for any other id
+- **AND** the login or registration page follows the redirect that Kratos names
+
+#### Scenario: Kratos returns an expired flow error id
+- **WHEN** Kratos refuses the `byo-sso` submission with a known error id for an expired flow
+- **THEN** Login UI returns `400` with that error as JSON
+- **AND** the login or registration page starts the expired flow again
+
+#### Scenario: Kratos returns an unknown error id
+- **WHEN** Kratos refuses the `byo-sso` submission with an error object carrying an id the page does not know
+- **THEN** Login UI returns `400` with that error as JSON
+- **AND** the login or registration page goes to the error page
 
 ### Requirement: Redirecting the browser to the identity provider
 On success, Login UI SHALL answer `{"redirect_to": <the URL Kratos returned>}`. It SHALL add `redirect_label` (the label of the company sign-in), unless the user clicked the `sso_connection` button of that same sign-in. With a label, the page SHALL show "Redirecting to <label>…" before it leaves.
@@ -87,9 +97,9 @@ On success, Login UI SHALL answer `{"redirect_to": <the URL Kratos returned>}`. 
 - **THEN** the response returns `{"redirect_to": <the URL Kratos returned>}` without `redirect_label`
 
 ### Requirement: Confirming the return and recording provenance
-At pre-accept checks or `/api/v0/sso/complete`, Login UI SHALL treat a session as a company sign-in return only if the sign-in cookie has a ticket, the session id differs from the recorded one, and the session has a `byo-sso` method.
+At pre-accept checks or `/api/v0/sso/complete`, a session SHALL count as a company sign-in return only if the sign-in cookie holds a ticket, the session's id differs from the recorded one, and the session has a `byo-sso` method.
 
-It SHALL call `VerifyAttempt` (`ticket`, `identity_id`, `receipt`). On confirmation (`connection_id`, `tenant_id`), it SHALL write the provenance cookie for this session and connection, and clear the sign-in and receipt cookies.
+Login UI SHALL then ask `VerifyAttempt` (`ticket`, `identity_id`, `receipt`) to confirm that the attempt ended at this account, in this browser, and on confirmation (`connection_id`, `tenant_id`) write the provenance cookie and clear the sign-in and receipt cookies.
 
 #### Scenario: Return to the login page
 - **WHEN** a new session with a `byo-sso` method arrives with the sign-in cookie of its attempt
@@ -118,7 +128,7 @@ On any other failure, Login UI SHALL answer `503` `sso_unavailable`, accept noth
 - **AND** Login UI accepts nothing and leaves the cookies intact
 
 ### Requirement: Sending the receipt of a company sign-in
-With each verified ticket, Login UI SHALL send the unchanged value of the SSO service's receipt cookie (an authentication tag holding no user data), named `__Host-sso_receipt_` plus the first 16 lower-case hex digits of the ticket's SHA-256.
+With each ticket that it sends to `VerifyAttempt`, Login UI SHALL send the unchanged value of the SSO service's receipt cookie (an authentication tag holding no user data), named `__Host-sso_receipt_` plus the first 16 lower-case hex digits of the ticket's SHA-256.
 
 Without that cookie, Login UI MUST still call `VerifyAttempt` with an empty receipt so the SSO service counts every refusal. Login UI MUST NOT decode, log, or store the value elsewhere.
 
@@ -135,16 +145,24 @@ Without that cookie, Login UI MUST still call `VerifyAttempt` with an empty rece
 - **AND** Login UI records no provenance
 
 ### Requirement: Clearing receipt cookies
-Wherever Login UI clears an attempt's sign-in cookie—after confirmation or refusal—it SHALL also clear the receipt cookie of every ticket that the sign-in cookie held. Each clearing MUST carry the same name, `Path=/`, and `Secure`, because a browser rejects a change to a `__Host-` cookie without them.
+Wherever Login UI clears an attempt's sign-in cookie, after confirmation or refusal, it SHALL also clear the receipt cookie of every ticket that the sign-in cookie held. Each clearing MUST carry the same name, `Path=/`, and `Secure`, because a browser rejects a change to a `__Host-` cookie without them.
 
 #### Scenario: Clearing cookies on confirmation or refusal
 - **WHEN** Login UI clears the sign-in cookie after confirmation or refusal
 - **THEN** it emits clearing headers with the exact `__Host-sso_receipt_*` name, `Path=/`, and `Secure` for every ticket in the sign-in cookie
 
-### Requirement: Receipt host scope and security boundaries
-Login UI and the SSO service's browser pages (where identity providers return) MUST share the exact host—ports and paths do not matter—since `__Host-` cookies cannot set `Domain`. Otherwise confirmation fails and Login UI prompts for company sign-in again.
+### Requirement: Receipt host scope
+Login UI and the SSO service's browser pages (where identity providers return) MUST share the exact same host (ports and paths do not matter), because a `__Host-` cookie cannot name a `Domain`. Where the deployment does not meet this condition, no company sign-in is confirmed, and Login UI asks the user for the tenant's company sign-in again after every return.
 
-The receipt is reusable until the ticket's 30-minute expiry and proves this browser completed that ticket's linked company sign-in, not that it produced the Kratos session.
+#### Scenario: Host mismatch between Login UI and the SSO service
+- **WHEN** Login UI and the SSO service's browser pages are served on different hosts
+- **THEN** the browser does not send the `__Host-sso_receipt_*` cookie to Login UI
+- **AND** confirmation fails and Login UI asks for the tenant's company sign-in again after every return
+
+### Requirement: What the receipt proves
+A ticket says which sign-in was started. A ticket does not say that the sign-in was completed, and does not say in which browser. The SSO service SHALL confirm an attempt only when the receipt comes with the ticket.
+
+The receipt is not single use (valid for the same browser until the ticket's 30-minute expiry). It proves this browser completed this ticket's linked company sign-in; it does not prove that the Kratos session presented with it is the session that this sign-in produced.
 
 #### Scenario: A ticket presented with a session made through another connection
 - **WHEN** a user starts a company sign-in of tenant A and stops at the identity provider of that sign-in
@@ -161,11 +179,11 @@ The receipt is reusable until the ticket's 30-minute expiry and proves this brow
 - **AND** the SSO service does not confirm the attempt
 
 ### Requirement: `GET /api/v0/sso/complete`
-A company sign-in with no Hydra login request SHALL return to `GET /api/v0/sso/complete?return_to=…`. Without a Kratos session, it MUST redirect (`303`) to `/ui/login`. With a session, it SHALL:
+A company sign-in with no Hydra login request SHALL return to `GET /api/v0/sso/complete?return_to=…`. Without a Kratos session, the endpoint MUST redirect (`303`) to `/ui/login`. With a session, the endpoint SHALL:
 
 1. confirm the attempt (`503` on SSO failure)
 2. join the tenant when the join mark is set (`tenant-join-at-sign-in`)
-3. redirect (`303`) to `return_to` only if it matches the confirmed sign-in cookie's Kratos-allowed `return_to`, else `/ui/manage_details`.
+3. redirect (`303`) to `return_to` only if it matches the confirmed sign-in cookie's Kratos-allowed `return_to`, else `/ui/manage_details`
 
 #### Scenario: Matching `return_to` after registration or settings sign-in
 - **WHEN** a user returns from a company sign-in with no Hydra login request (such as a registration with no app or a re-sign-in for a settings change) with a Kratos session and a `return_to` matching the confirmed sign-in cookie
@@ -176,9 +194,9 @@ A company sign-in with no Hydra login request SHALL return to `GET /api/v0/sso/c
 - **THEN** the endpoint redirects the browser to `/ui/manage_details`
 
 ### Requirement: Cookie encryption, flags and name binding
-The extension SHALL keep cross-request state only in its four `login_ui_sso_*` cookies (and `tc` on the `internal/cookies` state cookie for multi-tenant choice), never the SSO receipt cookie; none of the four SHALL use `COOKIE_TTL`.
+The extension SHALL keep cross-request state only in its four `login_ui_sso_*` cookies (and `tc` on the state cookie), never in the receipt cookie; the four ignore `COOKIE_TTL`.
 
-Each MUST use `internal/cookies` AES-GCM (`COOKIES_ENCRYPTION_KEY`), be sealed with its own cookie name, and set `Path=/`, `HttpOnly`, `Secure`, `SameSite=Lax`. Undecryptable or misbound cookies MUST be treated as absent.
+Each MUST use `internal/cookies` AES-GCM (`COOKIES_ENCRYPTION_KEY`), `Path=/`, `HttpOnly`, `Secure`, `SameSite=Lax` (for identity provider redirects). Since the state cookie shares that cipher, each MUST be sealed with its name; one that fails to decrypt or was sealed for another cookie MUST be treated as absent.
 
 #### Scenario: The value of one cookie sent as another
 - **WHEN** the browser sends the value of the sign-in cookie, or of the state cookie, as the fresh cookie
@@ -192,8 +210,8 @@ Each MUST use `internal/cookies` AES-GCM (`COOKIES_ENCRYPTION_KEY`), be sealed w
 ### Requirement: Sign-in and provenance cookies
 The extension SHALL maintain these sign-in and provenance cookies:
 
-- `login_ui_sso_signin` (30m): ticket, start session id, login challenge hash, `/api/v0/sso/complete` `return_to`, tenant id, connection id, linked ticket (`account-linking`), join mark; cleared with its tickets' receipt cookies on confirmation or refusal.
-- `login_ui_sso_provenance`: session id, connection id; lives until Kratos session expiry (1h if unset).
+- `login_ui_sso_signin` (30 minutes): ticket, start session id, login challenge hash, `/api/v0/sso/complete` `return_to`, tenant id, connection id, linked ticket (`account-linking`), join mark; cleared with its tickets' receipt cookies on confirmation or refusal.
+- `login_ui_sso_provenance`: session id, connection id; lives until Kratos session expiry (1 hour if unset).
 
 #### Scenario: Sign-in cookie cleared and provenance recorded
 - **WHEN** a company sign-in attempt is confirmed for a Kratos session
@@ -203,16 +221,20 @@ The extension SHALL maintain these sign-in and provenance cookies:
 ### Requirement: Fresh, registration and state cookies
 The extension SHALL maintain these flow cookies:
 
-- `login_ui_sso_fresh` (30m, cleared at accept): login challenge hash, session id at first factor start, and mark timestamp (`re-authentication`).
-- `login_ui_sso_registration` (30m, cleared when picking a company sign-in on that flow): login flow id, tenant id, address, `return_to` (`registration-routing`).
-- State cookie field `tc`: marks several tenant choices.
+- `login_ui_sso_fresh` (30 minutes, cleared at accept): login challenge hash, session id at first factor start, and mark timestamp (`re-authentication`).
+- `login_ui_sso_registration` (30 minutes, cleared when picking a company sign-in on that flow): login flow id, tenant id, address, `return_to` (`registration-routing`).
+- State cookie field `tc`: means that the user has several tenants to choose from.
 
-#### Scenario: Flow cookies cleared at end of step
-- **WHEN** a login request is accepted, or a user picks a company sign-in on a registration flow
-- **THEN** Login UI clears `login_ui_sso_fresh` at accept and `login_ui_sso_registration` on the company sign-in pick
+#### Scenario: Fresh cookie cleared at accept
+- **WHEN** a login request is accepted
+- **THEN** Login UI clears `login_ui_sso_fresh`
+
+#### Scenario: Registration cookie cleared on company sign-in pick
+- **WHEN** the user picks a company sign-in on the login flow that the registration cookie names
+- **THEN** Login UI clears `login_ui_sso_registration`
 
 ### Requirement: A pick comes from the pages of Login UI
-A pick—a login submission carrying `sso_connection`, `sso_tenant`, `sso_tenant_reset`, `sso_account_link` or `sso_reauthenticate`—MUST come from Login UI pages, since the extension answers it itself and Kratos never checks its CSRF token.
+A pick (a login submission carrying `sso_connection`, `sso_tenant`, `sso_tenant_reset`, `sso_account_link` or `sso_reauthenticate`) MUST come from Login UI pages, since the extension answers it itself and Kratos never checks its CSRF token.
 
 The rule follows `connected-accounts` for `sso_unlink`; `BASE_URL`'s origin omits its scheme's default port. Other requests MUST get `403`, starting nothing and changing no cookie.
 

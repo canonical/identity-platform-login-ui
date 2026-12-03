@@ -39,7 +39,7 @@ The extension SHALL itself answer a settings submission that carries `sso_unlink
 - `Origin` equals the origin of `BASE_URL`.
 - `Origin` is absent and `Sec-Fetch-Site` is `same-origin` or `none`.
 
-Otherwise the extension MUST answer `403`. A request with neither header MUST be refused.
+Otherwise the extension MUST answer `403`. A request with neither header MUST be refused, because a browser sends at least one of them with this request.
 
 #### Scenario: Cross-site request
 - **WHEN** the submission arrives with an `Origin` that is not the origin of Login UI
@@ -52,7 +52,7 @@ Otherwise the extension MUST answer `403`. A request with neither header MUST be
 - **AND** the extension does not call `DeleteLink`
 
 ### Requirement: Session and flow checks before disconnecting
-Before calling `DeleteLink`, the extension SHALL verify three conditions:
+After the origin check and before calling `DeleteLink`, the extension SHALL verify three conditions:
 
 1. A Kratos session exists; otherwise answer `401`.
 2. The settings flow loads for this session; pass on Kratos redirects (such as second factor) or Kratos errors with their id and status as `GET /settings/flows` does.
@@ -69,7 +69,7 @@ Before calling `DeleteLink`, the extension SHALL verify three conditions:
 - **AND** the page acts on known ids, starting the flow again for an expired flow and reporting any other id as a failed disconnect
 
 ### Requirement: Disconnecting a company sign-in through the SSO service
-After checks pass, the extension SHALL call `DeleteLink` (`connection_id`, `identity_id`) and answer `200` with the updated settings flow. `LAST_CREDENTIAL` removes nothing and adds "You cannot remove your only way to sign in. Set a password first." A missing link adds "This account is not linked to that sign-in method." Any other failure gives `500`. The page SHALL report success only when the entry is gone and the flow has no error message.
+After checks pass, the extension SHALL call `DeleteLink` (`connection_id`, `identity_id`) and answer `200` with the updated settings flow. `LAST_CREDENTIAL` removes nothing and adds the error message "You cannot remove your only way to sign in. Set a password first." A missing link adds the error message "This account is not linked to that sign-in method." Any other failure gives `500`. The page SHALL report success only when the entry is gone and the flow has no error message.
 
 #### Scenario: The only way in
 - **WHEN** the company sign-in is the only way to sign in for the account
@@ -82,7 +82,7 @@ After checks pass, the extension SHALL call `DeleteLink` (`connection_id`, `iden
 - **AND** the page does not report success
 
 ### Requirement: Refresh login offers the account's company sign-ins
-A Kratos refresh login flow (`refresh` with no login challenge) SHALL offer each company sign-in of the session's account as a submit node with group `sso`, name `sso_reauthenticate`, and label "Continue with <label>". When a pick is submitted, the extension MUST check that the flow is a refresh flow (`400` otherwise), the browser has a session (`401` otherwise), and the account is linked to the connection (`403` "Provider not allowed" otherwise).
+A Kratos refresh login flow (`refresh`, no login challenge, for a privileged settings change) SHALL offer each company sign-in of the session's account as a submit node (group `sso`, name `sso_reauthenticate`, "Continue with <label>"), so users with only company sign-ins can sign in again. On a pick, the extension MUST check that the flow is a refresh flow (else `400`), the browser has a session (else `401`), and the account is linked to the connection (else `403` "Provider not allowed").
 
 #### Scenario: User with company sign-ins only, session older than an hour
 - **WHEN** the refresh login is shown

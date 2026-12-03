@@ -127,7 +127,7 @@ When `GET /api/kratos/self-service/login/browser` finds a Kratos session, the us
 - **AND** the Login UI does not accept the Hydra login
 
 ### Requirement: Creating a login flow redirects when a required setup method is missing
-When the lookup finds no credential, the Login UI SHALL record the set-up in the state cookie and return:
+When the login flow creation check finds no credential for the required method, the Login UI SHALL record the set-up in the state cookie and return:
 
 - `totp`: error id `totp_registration_required` and `redirect_to` `/ui/setup_secure?return_to=<return URL>`
 - `webauthn`: error id `webauthn_registration_required` and `redirect_to` `/ui/setup_passkey?return_to=<return URL>`
@@ -168,7 +168,7 @@ It MUST NOT look up WebAuthn keys in this handler, whatever the policy asks for.
 - **THEN** the response is 500 with body `internal server error`
 
 ### Requirement: Updating a login flow redirects in priority order
-After those lookups, the Login UI SHALL choose the first matching redirect: email verification to `/ui/verification`, then backup code regeneration, then TOTP setup. For a Hydra login, `<return URL>` SHALL be the login page URL carrying the login challenge; otherwise it SHALL be the `return_to` of the Kratos flow.
+After the TOTP and backup code lookups of `POST /api/kratos/self-service/login`, the Login UI SHALL choose the first matching redirect: email verification to `/ui/verification`, then backup code regeneration, then TOTP setup.
 
 #### Scenario: Backup codes before the authenticator app
 - **WHEN** the user has too few backup codes left and no TOTP credential
@@ -182,7 +182,7 @@ After those lookups, the Login UI SHALL choose the first matching redirect: emai
 - **AND** it sends the user to `/ui/verification`
 
 ### Requirement: Updating a login flow returns backup code or TOTP redirect details
-When backup codes must be regenerated, the Login UI SHALL return error id `regenerate_backup_codes` with `redirect_to` `/ui/backup_codes_regenerate?flow=<flow id>&return_to=<return URL>` and record backup code use in the state cookie. When TOTP is missing, it SHALL return error id `totp_registration_required` with `redirect_to` `/ui/setup_secure?return_to=<return URL>` and record the authenticator set-up in the state cookie.
+When the user has too few backup codes left, the Login UI SHALL return error id `regenerate_backup_codes`, `redirect_to` `/ui/backup_codes_regenerate?flow=<flow id>&return_to=<return URL>`, and record backup code use in the state cookie. When TOTP is missing, it SHALL return `totp_registration_required`, `/ui/setup_secure?return_to=<return URL>`, and record authenticator set-up there. For a Hydra login, `<return URL>` is the login page URL with the login challenge; else the flow's `return_to`.
 
 #### Scenario: Authenticator app missing
 - **WHEN** the policy asks for `totp` and the user has no TOTP credential

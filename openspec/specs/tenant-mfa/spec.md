@@ -8,12 +8,12 @@ A portal password alone is never enough, at any tenant. This has no setting of i
 
 ## Requirements
 ### Requirement: Who owes MFA
-Before a Hydra login accept (`tenant-sign-in-checks`), Login UI SHALL require MFA of a session according to the Tenant Service policy (`mfa_requirement`: `none` or `required`):
+Before a Hydra login accept (`tenant-sign-in-checks`), Login UI SHALL require MFA of a session according to the tenant's MFA policy from the Tenant Service (`mfa_requirement`: `none` or `required`):
 
 - First factor `oidc` (company sign-in or public provider), or a company sign-in added by account linking: only when `required`.
 - Any other session (portal password, passkey, code): always.
 
-MFA done at the customer's identity provider MUST NOT count.
+MFA done at the customer's identity provider MUST NOT count, because Login UI cannot see it.
 
 #### Scenario: Company sign-in, policy none
 - **WHEN** an account that has an authenticator app signs in through the company sign-in of a tenant whose policy is `none`
@@ -44,7 +44,7 @@ Holding a second factor is not enough; the user must use or set it up in this se
 ### Requirement: Checking for a second factor when MFA is owed
 When MFA is owed, the extension SHALL check whether the account has a second factor: a WebAuthn credential, an authenticator app, or an unused recovery code. If the look-up fails, it SHALL answer `500`.
 
-When the account has no second factor, it SHALL answer `{"error": {"id": "totp_registration_required"}, "redirect_to": "/ui/setup_secure?return_to=<login page of the login challenge>"}`. First set-up trusts the first factor.
+When the account has no second factor, it SHALL answer `{"error": {"id": "totp_registration_required"}, "redirect_to": "/ui/setup_secure?return_to=<login page of the login challenge>"}`. First set-up trusts the first factor, as the platform-wide rule does.
 
 #### Scenario: First sign-in to a tenant that requires MFA
 - **WHEN** the account has no second factor
@@ -64,15 +64,15 @@ When MFA is owed and the account has a second factor, the extension SHALL answer
 - **AND** Login UI does not send the user to set up a new authenticator on the first factor alone
 
 ### Requirement: Second-factor return flow and aal2 isolation
-After second-factor challenge or setup, the browser SHALL return to the login page of the login challenge and re-run the checks, asking only for the second factor and not the first factor. The extension MUST NOT amend a login flow whose requested level is `aal2` and MUST NOT answer picks on such a flow.
+After the second-factor challenge or setup, the browser SHALL return to the login page of the login challenge, and the extension SHALL run the checks again. Login UI SHALL ask only for the second factor, not for the first factor. The extension MUST NOT amend a login flow whose requested level is `aal2` and MUST NOT answer picks on such a flow.
 
 #### Scenario: Extension leaves aal2 login flows unchanged
 - **WHEN** Login UI handles a login flow whose requested level is `aal2`
 - **THEN** the extension does not amend the flow and does not answer picks on it
-- **AND** after completing the second factor, the browser returns to the login page of the login challenge and re-runs the checks
+- **AND** after completing the second factor, the browser returns to the login page of the login challenge and the checks run again
 
 ### Requirement: The tenant's policy replaces the platform-wide rule
-With the extension enabled, `pkg/web` SHALL pass `byosso.SecondFactorPolicy` to `pkg/kratos` and `pkg/extra` via `WithSecondFactorPolicy`, replacing `MFA_ENABLED` regardless of its value. For every sign-in it SHALL ask for no second factor and no setup, so handlers neither redirect to authenticator setup after password sign-in nor require `aal2` in consent; tenant checks decide instead.
+With the extension enabled, `pkg/web` SHALL pass `byosso.SecondFactorPolicy` to `pkg/kratos` and `pkg/extra` via `WithSecondFactorPolicy`, replacing `MFA_ENABLED` regardless of its value. For every sign-in this policy SHALL ask for no second factor and no setup, so handlers neither redirect to authenticator setup after password sign-in nor require `aal2` in consent; tenant checks decide instead.
 
 #### Scenario: `MFA_ENABLED` with the extension on
 - **WHEN** `BYOSSO_ENABLED` is true, whatever `MFA_ENABLED` says
@@ -88,7 +88,7 @@ With the extension enabled, `pkg/web` SHALL pass `byosso.SecondFactorPolicy` to 
 - **AND** Login UI accepts the login
 
 ### Requirement: Required deployment configuration and Hydra-only scope
-Tenant MFA checks SHALL run only on Hydra login accepts; sign-ins without a login challenge (portal pages) MUST NOT prompt for second-factor setup, regardless of `MFA_ENABLED`. Kratos MUST use `session.whoami.required_aal: aal1`, because `highest_available` rejects `aal1` sessions of accounts that have a second factor before tenant checks run. `OIDC_WEBAUTHN_SEQUENCING_ENABLED` MUST NOT be enabled (`byosso-configuration`).
+Tenant MFA checks SHALL run only on Hydra login accepts; sign-ins without a login challenge (portal pages) MUST NOT prompt for second-factor setup, regardless of `MFA_ENABLED`. With the extension enabled, Kratos MUST use `session.whoami.required_aal: aal1`, because `highest_available` rejects `aal1` sessions of accounts that have a second factor before tenant checks run. `OIDC_WEBAUTHN_SEQUENCING_ENABLED` MUST NOT be enabled with the extension (`byosso-configuration`).
 
 #### Scenario: Portal sign-in with no login challenge
 - **WHEN** an account with no second factor signs in to portal pages without a login challenge, regardless of `MFA_ENABLED`

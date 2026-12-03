@@ -19,7 +19,7 @@ With the extension enabled, Login UI SHALL accept a Hydra login request only at 
 
 1. Verify an unverified company-sign-in address.
 2. Confirm a returning company sign-in with the SSO service (`company-sign-in`).
-3. Read the Hydra login request and handle another remembered user (`re-authentication`).
+3. Read the Hydra login request and handle another user that Hydra remembers (`re-authentication`).
 4. Resolve the tenant.
 5. Call Tenant Service `GetSignInContext` (`tenant_id`, `identity_id`).
 
@@ -55,7 +55,7 @@ The tenant SHALL be the one bound to the login challenge in the state cookie. If
 - **AND** the extension does not bind the membership on its own
 
 ### Requirement: Personal tenant fallback and company-sign-in restriction
-When `ListSignInTenants` returns no tenant, the extension SHALL call `CreatePersonalTenant` with `identity_id` to get or create the personal tenant. If Tenant Service returns `HAS_TENANT` (a membership or pending invitation exists), it SHALL call `ListSignInTenants` again. For an account with no tenant and a session that includes a company sign-in, Login UI MUST NOT create a personal tenant or accept; it SHALL ask for a fresh first factor.
+When `ListSignInTenants` returns no tenant, the extension SHALL call `CreatePersonalTenant` with `identity_id` to get or create the personal tenant. If Tenant Service returns `HAS_TENANT` (a membership or pending invitation exists), the extension SHALL call `ListSignInTenants` again. For an account with no tenant and a session that includes a company sign-in, Login UI MUST NOT create a personal tenant or accept; it SHALL ask for a fresh first factor.
 
 #### Scenario: Account with no tenant signs in with its password
 - **WHEN** the look-up returns no tenant
@@ -67,7 +67,7 @@ When `ListSignInTenants` returns no tenant, the extension SHALL call `CreatePers
 - **THEN** Login UI does not create a personal tenant and asks for a fresh first factor
 
 ### Requirement: Tenant listing and extension-owned tenant selection
-`GET /api/v0/tenants` SHALL list a session's tenants by address via `ListSignInTenants` (configured on `pkg/tenants` by `pkg/web` when enabled) so invitations and auto-join candidates appear. After a submission, the handler MUST NOT select the tenant in place of the extension (`login-extension-hooks`), because the handler's resolver knows memberships only and would skip invited or auto-join tenants.
+`GET /api/v0/tenants` SHALL list a session's tenants by address via `ListSignInTenants` (configured on `pkg/tenants` by `pkg/web` with the extension) so invitations and auto-join candidates appear. After a submission, the handler MUST NOT select the tenant in place of the extension (`login-extension-hooks`), because the handler's resolver knows memberships only and would skip invited or auto-join tenants.
 
 #### Scenario: Tenant list includes invitations and auto-join candidates
 - **WHEN** the browser calls `GET /api/v0/tenants` with the extension enabled
@@ -117,7 +117,7 @@ After rules 1–2, the extension SHALL apply rules 3–7 in order:
 - **THEN** the user goes through the company sign-in of the tenant again
 
 ### Requirement: Starting a company sign-in
-Login UI SHALL start a **company sign-in** from the SSO service's `ListOptions` for the tenant: with one option, go straight to it; with several, create a login flow (without the Kratos session cookie) showing them. If `ListOptions` is empty or unreadable:
+Login UI SHALL start a **company sign-in** from the SSO service's `ListOptions` for the tenant: with one option, go straight to it; with several, start it on a login flow showing them. Login UI MUST create every flow of this requirement without the Kratos session cookie. If `ListOptions` is empty or unreadable:
 
 - Non-required tenant: start a fresh first factor.
 - Required tenant: answer `403` `sso_not_applicable` if empty, or `503` `sso_unavailable` if unreadable.
@@ -145,7 +145,7 @@ Login UI SHALL use `pkg/kratos` `AcceptLoginRequest` unchanged: subject (identit
 Regardless of `VERIFICATION_ENABLED`, the extension MUST NOT proceed with a company-sign-in session while the account's email is verifiable and unverified. Instead, it SHALL in order:
 
 1. Start a Kratos verification flow returning to the login page of the login challenge.
-2. Submit that address so the code goes only to it.
+2. Submit the address to the flow so the code goes only to that address.
 3. Answer `{"error": {"id": "verification_required"}, "redirect_to": "/ui/verification?flow=<id>"}`.
 
 #### Scenario: Identity provider that says nothing about the address

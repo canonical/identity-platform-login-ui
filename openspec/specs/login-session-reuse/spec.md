@@ -45,7 +45,7 @@ The Login UI SHALL treat a session as signed in for a login challenge only when 
 - **THEN** the session is treated as signed in for the challenge; this is accepted, the evidence being a time and not a link between the sign-in and the login
 
 ### Requirement: Login start is recorded from the first accepted authentication step
-The recorded login start SHALL be the `issued_at` of the first Kratos login flow for the challenge whose submission of a credential or provider choice Kratos did not refuse. A later flow of the same login SHALL NOT replace a recorded start, and the email step SHALL NOT record one.
+The login start that the state cookie records for a login challenge SHALL be the `issued_at` of the first Kratos login flow for that challenge whose submission of a credential or provider choice Kratos did not refuse. A later flow of the same login SHALL NOT replace a recorded start, and the email step SHALL NOT record one.
 
 #### Scenario: Sign-in with a password and a second factor
 - **WHEN** a user enters email, password and an authentication code for a client's login
