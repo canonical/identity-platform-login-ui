@@ -33,6 +33,25 @@ export function redirectTo(
   });
 }
 
+// getSameOriginUrl returns url as an absolute URL when it is on the origin of
+// the page, and undefined otherwise. Use it before following a URL that comes
+// from the query string, so that the page cannot be used as an open redirect.
+export const getSameOriginUrl = (url: unknown): string | undefined => {
+  if (typeof url !== "string" || url === "") {
+    return undefined;
+  }
+  let target: URL;
+  try {
+    target = new URL(url, window.location.href);
+  } catch {
+    return undefined;
+  }
+  if (target.origin !== window.location.origin) {
+    return undefined;
+  }
+  return target.toString();
+};
+
 // A redirect the backend answers with. redirect_label is set when the
 // destination is a company sign-in.
 type LabelledRedirect = {

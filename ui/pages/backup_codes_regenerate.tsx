@@ -5,13 +5,15 @@ import { Button } from "@canonical/react-components";
 import { useRouter } from "next/router";
 import { kratos } from "../api/kratos";
 import { handleFlowError } from "../util/handleFlowError";
+import { getSameOriginUrl } from "../util/redirectTo";
 import { LoginFlow } from "@ory/client";
 
 const BackupCodesRegenerate: NextPage = () => {
   const [flow, setFlow] = useState<LoginFlow>();
+  const [isFlowSettled, setIsFlowSettled] = useState(false);
 
   const router = useRouter();
-  const { flow: flowId } = router.query;
+  const { flow: flowId, return_to: returnToParam } = router.query;
 
   useEffect(() => {
     // If the router is not ready yet, or we already have a flow, do nothing.
@@ -23,12 +25,23 @@ const BackupCodesRegenerate: NextPage = () => {
       kratos
         .getLoginFlow({ id: String(flowId) })
         .then((res) => setFlow(res.data))
-        .catch(handleFlowError("login", setFlow));
+        .catch(handleFlowError("login", setFlow))
+        .finally(() => setIsFlowSettled(true));
       return;
     }
   }, [flowId, router, router.isReady, flow]);
 
-  const signInUrl = flow?.return_to ?? "./login";
+  // The backend puts the URL to return to in the query, with the login
+  // challenge of an app sign-in. Use it first: it is there before the flow is
+  // fetched, so a quick click does not lose the challenge.
+  const returnTo = router.isReady
+    ? (getSameOriginUrl(returnToParam) ?? flow?.return_to)
+    : undefined;
+  const isReady = router.isReady && (!!returnTo || !flowId || isFlowSettled);
+  const signInUrl = returnTo ?? "./login";
+  const setupUrl = returnTo
+    ? `./setup_backup_codes?return_to=${encodeURIComponent(returnTo)}`
+    : "./setup_backup_codes";
 
   return (
     <PageLayout title="Backup code sign in successful">
@@ -41,13 +54,13 @@ const BackupCodesRegenerate: NextPage = () => {
       </p>
       <div>
         <Button
-          onClick={() =>
-            (window.location.href = `./setup_backup_codes?return_to=${flow?.return_to}`)
-          }
+          disabled={!isReady}
+          onClick={() => (window.location.href = setupUrl)}
         >
           Generate new codes
         </Button>
         <Button
+          disabled={!isReady}
           onClick={() => (window.location.href = signInUrl)}
           appearance="link"
         >
