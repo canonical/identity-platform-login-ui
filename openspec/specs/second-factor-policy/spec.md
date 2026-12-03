@@ -15,23 +15,7 @@ This capability puts the policy in one object. The login handlers and the consen
 
 ## Requirements
 ### Requirement: One policy decides what a sign-in needs
-The Login UI SHALL get what a sign-in still needs from one policy, `SecondFactorPolicyInterface.For`. The policy SHALL receive the authentication methods that the session completed, in order. The policy SHALL return these answers:
-
-- if a second factor is required
-- which second factor method the user must have set up, if any
-- if backup codes are to be regenerated
-
-`handleCreateFlow`, `handleUpdateFlow` and `handleConsent` SHALL NOT read `MFA_ENABLED` or `OIDC_WEBAUTHN_SEQUENCING_ENABLED`. `kratos.NewAPI` and `extra.NewAPI` SHALL build the platform policy from those settings. When a caller gives a policy with `WithSecondFactorPolicy`, they SHALL use that policy in its place.
-
-#### Scenario: Platform policy by default
-- **WHEN** a caller builds an API without `WithSecondFactorPolicy`
-- **THEN** its handlers follow the platform policy
-- **AND** the platform policy uses the `MFA_ENABLED` and `OIDC_WEBAUTHN_SEQUENCING_ENABLED` values that the caller gave to the constructor
-
-#### Scenario: Another policy is given
-- **WHEN** a caller builds an API with `WithSecondFactorPolicy` and both settings are false
-- **THEN** its handlers follow what the given policy asks
-- **AND** the handlers send a user without an authenticator app to set one up when that policy asks for `totp`
+The Login UI SHALL get what a sign-in still needs from `SecondFactorPolicyInterface.For`. The policy SHALL receive the authentication methods that the session completed, in order. It SHALL return whether a second factor is required, which second factor method the user must have set up (if any), and whether backup codes are to be regenerated.
 
 #### Scenario: Asked once for a login request
 - **WHEN** the Login UI creates or updates a login flow for a Kratos session
@@ -46,6 +30,19 @@ The Login UI SHALL get what a sign-in still needs from one policy, `SecondFactor
 - **WHEN** the Login UI creates a login flow for a Kratos session and the tenant resolver defers the MFA checks
 - **THEN** the Login UI does not ask the policy
 - **AND** it looks up none of the user's credentials
+
+### Requirement: Handlers receive their policy from the API constructors
+`handleCreateFlow`, `handleUpdateFlow` and `handleConsent` SHALL NOT read `MFA_ENABLED` or `OIDC_WEBAUTHN_SEQUENCING_ENABLED`. `kratos.NewAPI` and `extra.NewAPI` SHALL build the platform policy from those settings. When a caller gives a policy with `WithSecondFactorPolicy`, they SHALL use that policy in its place.
+
+#### Scenario: Platform policy by default
+- **WHEN** a caller builds an API without `WithSecondFactorPolicy`
+- **THEN** its handlers follow the platform policy
+- **AND** the platform policy uses the `MFA_ENABLED` and `OIDC_WEBAUTHN_SEQUENCING_ENABLED` values that the caller gave to the constructor
+
+#### Scenario: Another policy is given
+- **WHEN** a caller builds an API with `WithSecondFactorPolicy` and both settings are false
+- **THEN** its handlers follow what the given policy asks
+- **AND** the handlers send a user without an authenticator app to set one up when that policy asks for `totp`
 
 ### Requirement: The platform policy asks for a second factor by the first method
 The platform policy SHALL ask for a second factor when `OIDC_WEBAUTHN_SEQUENCING_ENABLED` is true and the first method of the session is `oidc`. It SHALL also ask for a second factor when `MFA_ENABLED` is true and the first method is `password` or `webauthn`. The policy MUST NOT ask for a second factor for any other first method. This is true for all settings and for all methods that the session completed afterwards.
@@ -112,26 +109,8 @@ The platform policy SHALL ask for backup codes to be regenerated for every sign-
 - **WHEN** `MFA_ENABLED` is false and `OIDC_WEBAUTHN_SEQUENCING_ENABLED` is true
 - **THEN** the policy does not ask for backup codes to be regenerated
 
-### Requirement: Creating a login flow for a session sets up what is missing
-The Login UI SHALL check the method that the policy asks to be set up when all of these conditions are true:
-
-- `GET /api/kratos/self-service/login/browser` finds a Kratos session
-- the user's email does not have to be verified first
-- the tenant resolver does not defer the MFA checks
-
-The Login UI SHALL do this check before it continues with the Hydra login. When the policy asks for `totp`, the Login UI SHALL look up once if the user has a TOTP credential. It SHALL answer a user without one with error id `totp_registration_required` and `redirect_to` `/ui/setup_secure?return_to=<return URL>`. With that answer it SHALL record the authenticator set-up in the state cookie. When the policy asks for `webauthn`, it SHALL look up once if the user has a WebAuthn key that is not a passwordless one. It SHALL answer a user without such a key with error id `webauthn_registration_required` and `redirect_to` `/ui/setup_passkey?return_to=<return URL>`. With that answer it SHALL record the key set-up in the state cookie. The Login UI MUST NOT look up a method that the policy does not ask for. It MUST NOT look up the backup codes of the user in this handler. The return URL is the `return_to` of the request. If the request has no `return_to`, the return URL is the URL of the login page that carries the login challenge.
-
-#### Scenario: Authenticator app missing
-- **WHEN** the policy asks for `totp` and the user has no TOTP credential
-- **THEN** the response is 200 with error id `totp_registration_required` and `redirect_to` `/ui/setup_secure?return_to=<return URL>`
-- **AND** the state cookie records the authenticator set-up
-- **AND** the Login UI does not accept the Hydra login
-
-#### Scenario: WebAuthn key missing
-- **WHEN** the policy asks for `webauthn` and the user has no WebAuthn key
-- **THEN** the response is 200 with error id `webauthn_registration_required` and `redirect_to` `/ui/setup_passkey?return_to=<return URL>`
-- **AND** the state cookie records the key set-up
-- **AND** the Login UI does not accept the Hydra login
+### Requirement: Creating a login flow checks only the required setup method
+When `GET /api/kratos/self-service/login/browser` finds a Kratos session, the user's email does not have to be verified first, and the tenant resolver does not defer MFA checks, the Login UI SHALL check the required setup method before continuing the Hydra login. It SHALL look up once for `totp` (TOTP credential) or `webauthn` (non-passwordless WebAuthn key) as asked. It MUST NOT look up any other method or backup codes.
 
 #### Scenario: Nothing missing
 - **WHEN** the user has the method that the policy asks for, or the policy asks for none
@@ -147,15 +126,63 @@ The Login UI SHALL do this check before it continues with the Hydra login. When 
 - **THEN** the response is 500 with body `failed to check MFA status` or `failed to check WebAuthn status`
 - **AND** the Login UI does not accept the Hydra login
 
-### Requirement: Updating a login flow sets up an authenticator app and regenerates backup codes
-After `POST /api/kratos/self-service/login` updates the Kratos flow and Kratos returns a session, the Login UI SHALL do these lookups in this order:
+### Requirement: Creating a login flow redirects when a required setup method is missing
+When the login flow creation check finds no credential for the required method, the Login UI SHALL record the set-up in the state cookie and return:
 
-1. When the policy asks for `totp`, it SHALL look up once if the user has a TOTP credential.
-2. It SHALL then look up once how many unused backup codes the user has left, when both of these conditions are true:
-   - the policy asks for backup codes to be regenerated
-   - the session's second method is `lookup_secret`
+- `totp`: error id `totp_registration_required` and `redirect_to` `/ui/setup_secure?return_to=<return URL>`
+- `webauthn`: error id `webauthn_registration_required` and `redirect_to` `/ui/setup_passkey?return_to=<return URL>`
 
-The Login UI SHALL make both lookups before it chooses the response. It SHALL send a user who must verify their email to `/ui/verification` first. Otherwise it SHALL answer a user with too few backup codes left with error id `regenerate_backup_codes` and `redirect_to` `/ui/backup_codes_regenerate?flow=<flow id>&return_to=<return URL>`. With that answer it SHALL record the use of a backup code in the state cookie. Otherwise it SHALL answer a user without a TOTP credential with error id `totp_registration_required` and `redirect_to` `/ui/setup_secure?return_to=<return URL>`. With that answer it SHALL record the authenticator set-up in the state cookie. The Login UI MUST NOT look up the WebAuthn key of the user in this handler, whatever the policy asks for. For a Hydra login, the return URL is the URL of the login page that carries the login challenge. In all other cases the return URL is the `return_to` of the Kratos flow.
+The return URL SHALL be the request `return_to`, or else the login page URL carrying the login challenge.
+
+#### Scenario: Authenticator app missing
+- **WHEN** the policy asks for `totp` and the user has no TOTP credential
+- **THEN** the response is 200 with error id `totp_registration_required` and `redirect_to` `/ui/setup_secure?return_to=<return URL>`
+- **AND** the state cookie records the authenticator set-up
+- **AND** the Login UI does not accept the Hydra login
+
+#### Scenario: WebAuthn key missing
+- **WHEN** the policy asks for `webauthn` and the user has no WebAuthn key
+- **THEN** the response is 200 with error id `webauthn_registration_required` and `redirect_to` `/ui/setup_passkey?return_to=<return URL>`
+- **AND** the state cookie records the key set-up
+- **AND** the Login UI does not accept the Hydra login
+
+### Requirement: Updating a login flow looks up TOTP and backup codes in order
+After `POST /api/kratos/self-service/login` returns a session, the Login UI SHALL run these lookups in order before choosing a response:
+
+1. If the policy asks for `totp`, look up once if the user has a TOTP credential.
+2. If the policy asks to regenerate backup codes and the second method is `lookup_secret`, look up once how many unused backup codes remain.
+
+It MUST NOT look up WebAuthn keys in this handler, whatever the policy asks for.
+
+#### Scenario: No backup code was used
+- **WHEN** the policy asks for backup codes to be regenerated and the second method of the session is not `lookup_secret`
+- **THEN** the Login UI does not look up the backup codes
+
+#### Scenario: WebAuthn key asked for
+- **WHEN** the policy asks for `webauthn`
+- **THEN** the Login UI does not look up the WebAuthn key
+- **AND** the response follows Kratos
+
+#### Scenario: A lookup fails
+- **WHEN** the TOTP lookup or the backup codes lookup fails
+- **THEN** the response is 500 with body `internal server error`
+
+### Requirement: Updating a login flow redirects in priority order
+After the TOTP and backup code lookups of `POST /api/kratos/self-service/login`, the Login UI SHALL choose the first matching redirect: email verification to `/ui/verification`, then backup code regeneration, then TOTP setup.
+
+#### Scenario: Backup codes before the authenticator app
+- **WHEN** the user has too few backup codes left and no TOTP credential
+- **THEN** the Login UI makes both lookups
+- **AND** it sends the user to regenerate the backup codes
+
+#### Scenario: Email verification comes first
+- **WHEN** email verification is enabled and the email of the user is not verified
+- **AND** the user has no authenticator app and has too few backup codes left
+- **THEN** the Login UI makes both lookups
+- **AND** it sends the user to `/ui/verification`
+
+### Requirement: Updating a login flow returns backup code or TOTP redirect details
+When the user has too few backup codes left, the Login UI SHALL return error id `regenerate_backup_codes`, `redirect_to` `/ui/backup_codes_regenerate?flow=<flow id>&return_to=<return URL>`, and record backup code use in the state cookie. When TOTP is missing, it SHALL return `totp_registration_required`, `/ui/setup_secure?return_to=<return URL>`, and record authenticator set-up there. For a Hydra login, `<return URL>` is the login page URL with the login challenge; else the flow's `return_to`.
 
 #### Scenario: Authenticator app missing
 - **WHEN** the policy asks for `totp` and the user has no TOTP credential
@@ -167,30 +194,6 @@ The Login UI SHALL make both lookups before it chooses the response. It SHALL se
 - **AND** the user has too few unused codes left
 - **THEN** the response is 200 with error id `regenerate_backup_codes` and `redirect_to` `/ui/backup_codes_regenerate?flow=<flow id>&return_to=<return URL>`
 - **AND** the state cookie records the use of a backup code
-
-#### Scenario: Backup codes before the authenticator app
-- **WHEN** the user has too few backup codes left and no TOTP credential
-- **THEN** the Login UI makes both lookups
-- **AND** it sends the user to regenerate the backup codes
-
-#### Scenario: No backup code was used
-- **WHEN** the policy asks for backup codes to be regenerated and the second method of the session is not `lookup_secret`
-- **THEN** the Login UI does not look up the backup codes
-
-#### Scenario: WebAuthn key asked for
-- **WHEN** the policy asks for `webauthn`
-- **THEN** the Login UI does not look up the WebAuthn key
-- **AND** the response follows Kratos
-
-#### Scenario: Email verification comes first
-- **WHEN** email verification is enabled and the email of the user is not verified
-- **AND** the user has no authenticator app and has too few backup codes left
-- **THEN** the Login UI makes both lookups
-- **AND** it sends the user to `/ui/verification`
-
-#### Scenario: A lookup fails
-- **WHEN** the TOTP lookup or the backup codes lookup fails
-- **THEN** the response is 500 with body `internal server error`
 
 ### Requirement: Consent requires the assurance level the policy asks for
 `GET /api/consent` SHALL require a session at `aal2` when the policy asks for a second factor. It SHALL require a session at `aal1` when the policy does not ask for one. It SHALL answer a session below the required level with 403 and body `insufficient session aal`. It SHALL do this before it gets the consent request from Hydra.

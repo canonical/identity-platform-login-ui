@@ -1,7 +1,8 @@
 # artifact-security-gate Specification
 
 ## Purpose
-TBD - created by archiving change prerelease-secscan-gate. Update Purpose after archive.
+Gate pull requests and releases against known vulnerabilities so that vulnerable Go dependencies fail fast before container image builds, release artifacts are quarantined as pre-releases until candidate security scans pass, and the published `stable` artifact and default branch are continuously scanned for newly disclosed CVEs.
+
 ## Requirements
 ### Requirement: Pull request vulnerability pre-check
 The test verification workflow SHALL execute static vulnerability analysis on Go dependencies prior to initiating container image builds. If any high or critical vulnerability with a reachable execution path is detected, the workflow SHALL terminate with an error and skip container image construction.

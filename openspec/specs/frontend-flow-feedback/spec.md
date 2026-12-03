@@ -51,7 +51,7 @@ If `OIDC_WEBAUTHN_SEQUENCING_ENABLED` is on, the login page SHALL NOT forward to
 - **THEN** the page forwards to the provider and does not show the message
 
 ### Requirement: A second-factor redirect with no way back gets one
-When a flow request fails with `session_aal2_required` and the redirect names neither `return_to` nor `login_challenge`, the frontend SHALL add the current page as `return_to`. The frontend SHALL remove the `flow` parameter from that address, so that the page starts a new flow when the browser comes back. The frontend SHALL do this before it follows the redirect. When the redirect names either one, the frontend SHALL follow the redirect unchanged. When the redirect is empty or is not a URL, the frontend SHALL also follow it unchanged.
+When a flow request fails with `session_aal2_required` and the redirect names neither `return_to` nor `login_challenge`, the frontend SHALL add the current page as `return_to`, removing its `flow` parameter so a new flow starts on return, before following the redirect. When the redirect names either parameter, is empty, or is not a URL, the frontend SHALL follow it unchanged.
 
 #### Scenario: Second factor asked from an account page
 - **WHEN** the answer to a settings request is `session_aal2_required` with a redirect that has neither `return_to` nor `login_challenge`
@@ -60,6 +60,10 @@ When a flow request fails with `session_aal2_required` and the redirect names ne
 #### Scenario: A redirect that carries a login challenge
 - **WHEN** the answer to a login request is `session_aal2_required` with a redirect that names a `login_challenge`
 - **THEN** the browser follows the redirect as it is
+
+#### Scenario: Empty or non-URL redirect
+- **WHEN** the answer to a flow request is `session_aal2_required` with an empty or non-URL redirect
+- **THEN** the browser follows the redirect unchanged
 
 ### Requirement: The Connected accounts page follows a flow error
 The Connected accounts page SHALL act on an error from the backend as on any flow error when both of these conditions are true:
