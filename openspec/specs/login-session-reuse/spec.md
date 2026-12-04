@@ -26,15 +26,7 @@ With multi-tenancy enabled, when the login page is opened for a login challenge 
 - **THEN** the user selects a tenant and the login is accepted on that session without credentials
 
 ### Requirement: A session signs in for a login by authenticating after the login started
-The Login UI SHALL treat a session as signed in for a login challenge only when the state cookie is bound to that challenge, records when the login started, and the session's `authenticated_at` is later than that start. The start SHALL be the `issued_at` of the first Kratos login flow for the challenge whose submission of a credential or of a provider choice Kratos did not refuse; a later flow of the same login SHALL NOT replace it, and the email step SHALL NOT record one. The Login UI SHALL take both times from Kratos and SHALL NOT use its own clock or a value sent by the browser.
-
-#### Scenario: Sign-in with a password and a second factor
-- **WHEN** a user enters email, password and an authentication code for a client's login
-- **THEN** the session is signed in for the challenge and the login is accepted without asking Hydra whether it may be skipped
-
-#### Scenario: Sign-in through an external provider
-- **WHEN** a user chooses an external provider for a client's login and returns from it with a session
-- **THEN** the session is signed in for the challenge, because the start was recorded before the browser left
+The Login UI SHALL treat a session as signed in for a login challenge only when the state cookie is bound to that challenge, records a login start time, and the session's `authenticated_at` is later than that start. The Login UI SHALL take both times from Kratos and SHALL NOT use its own clock or a value sent by the browser.
 
 #### Scenario: Re-authentication completed
 - **WHEN** a user with a session starts a login with `max_age=0` and signs in again for it
@@ -51,6 +43,21 @@ The Login UI SHALL treat a session as signed in for a login challenge only when 
 #### Scenario: Sign-in made elsewhere after the login started
 - **WHEN** a credential was submitted for a client's login, and the user then signs in on another page of the Login UI in the same browser before returning to that login
 - **THEN** the session is treated as signed in for the challenge; this is accepted, the evidence being a time and not a link between the sign-in and the login
+
+### Requirement: Login start is recorded from the first accepted authentication step
+The login start that the state cookie records for a login challenge SHALL be the `issued_at` of the first Kratos login flow for that challenge whose submission of a credential or provider choice Kratos did not refuse. A later flow of the same login SHALL NOT replace a recorded start, and the email step SHALL NOT record one.
+
+#### Scenario: Sign-in with a password and a second factor
+- **WHEN** a user enters email, password and an authentication code for a client's login
+- **THEN** the session is signed in for the challenge and the login is accepted without asking Hydra whether it may be skipped
+
+#### Scenario: Sign-in through an external provider
+- **WHEN** a user chooses an external provider for a client's login and returns from it with a session
+- **THEN** the session is signed in for the challenge, because the start was recorded before the browser left
+
+#### Scenario: Email step does not record a login start
+- **WHEN** a user submits only their email for a client's login without submitting a credential or choosing a provider
+- **THEN** no login start is recorded in the state cookie
 
 ### Requirement: State recorded for a login vouches only for the session that signed in for it
 When a session did not sign in for the login challenge, the Login UI SHALL renew the state cookie for that challenge before it decides, keeping only a tenant recorded for the same challenge. A record of an authenticator setup, a passkey setup or a used backup code SHALL NOT exempt such a session from Hydra's decision. The tenant selection endpoint SHALL renew the cookie for the challenge it stores a tenant for, and SHALL NOT carry over anything recorded for another challenge.

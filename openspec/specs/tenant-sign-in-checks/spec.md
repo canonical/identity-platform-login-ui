@@ -8,19 +8,32 @@ Login UI checks the session against the chosen tenant before every accept. Login
 
 ## Requirements
 ### Requirement: Every Hydra login accept goes through the tenant's checks
-With the extension enabled, Login UI SHALL accept a Hydra login request only at the end of one procedure (`checkAndAccept`, `pkg/byosso/accept.go`). The procedure starts from the login page with a session (`HandleSessionLogin`). It also starts from every accept that the handlers are about to make after a submission (`BeforeAcceptLogin`). Login UI answers a session with no identity with `401`.
+With the extension enabled, Login UI SHALL accept a Hydra login request only at the end of `checkAndAccept` (`pkg/byosso/accept.go`). The procedure SHALL start from the login page with a session (`HandleSessionLogin`) and before every post-submission accept (`BeforeAcceptLogin`). Login UI SHALL answer a session with no identity with `401`.
 
-The procedure stops at the first step that gives an answer. These are the steps in order:
+#### Scenario: Session with no identity
+- **WHEN** `checkAndAccept` runs for a session that has no identity
+- **THEN** Login UI answers `401` and does not accept the login
 
-1. If the session includes a company sign-in and its address is not verified, Login UI sends the user to verify the address.
-2. If a company sign-in has just come back, Login UI confirms it with the SSO service (`company-sign-in`).
-3. Login UI reads the Hydra login request, and it handles another user that Hydra remembers (`re-authentication`).
-4. Login UI resolves the tenant.
-5. Login UI asks the Tenant Service about the tenant and the account (`GetSignInContext` with `tenant_id` and `identity_id`).
-6. Login UI takes the decision below.
-7. If the account is admitted but is not a member, and its address is not verified, Login UI sends the user to verify the address.
-8. If the account is admitted but is not a member, the account joins the tenant (`tenant-join-at-sign-in`).
-9. Login UI accepts the login.
+### Requirement: Pre-decision checks run in order
+`checkAndAccept` SHALL stop at the first answering step, running steps 1–5 before the decision:
+
+1. Verify an unverified company-sign-in address.
+2. Confirm a returning company sign-in with the SSO service (`company-sign-in`).
+3. Read the Hydra login request and handle another user that Hydra remembers (`re-authentication`).
+4. Resolve the tenant.
+5. Call Tenant Service `GetSignInContext` (`tenant_id`, `identity_id`).
+
+#### Scenario: Unverified company sign-in stops before Tenant Service
+- **WHEN** a company-sign-in session has an unverified email
+- **THEN** step 1 sends the user to verify the address and later steps do not run
+
+### Requirement: Decision and post-decision steps run in order
+After `GetSignInContext`, `checkAndAccept` SHALL continue in order and stop at the first answering step:
+
+6. Take the sign-in decision.
+7. If admitted but not a member and address is unverified, send the user to verify the address.
+8. If admitted but not a member, join the tenant (`tenant-join-at-sign-in`).
+9. Accept the Hydra login.
 
 #### Scenario: A tenant id stored for a session
 - **WHEN** `POST /api/v0/auth/tenant` stores a tenant that the account does not belong to
@@ -28,22 +41,12 @@ The procedure stops at the first step that gives an answer. These are the steps 
 - **THEN** step 6 refuses the sign-in
 - **AND** Login UI never trusts the stored tenant on its own
 
-### Requirement: The tenant of a sign-in with a session
-The tenant SHALL be the tenant that the state cookie binds to the login challenge. If the cookie binds none, the extension SHALL look up the tenants of the session's address (`ListSignInTenants` with `email`). The extension does not ask for the email again.
+### Requirement: Resolving the tenant for a session sign-in
+The tenant SHALL be the one bound to the login challenge in the state cookie. If none is bound, the extension SHALL call `ListSignInTenants` with the session's `email` without asking for it again:
 
-The result of the look-up decides what happens:
-
-- One tenant: the extension binds it and uses it.
-- Several tenants: the answer is `{"error": {"id": "tenant_selection_required"}, "redirect_to": "/ui/select_tenant?login_challenge=…"}`.
-- No tenant: the account gets its personal tenant. `CreatePersonalTenant` with `identity_id` returns the existing personal tenant or creates it.
-
-If the Tenant Service answers `HAS_TENANT` to `CreatePersonalTenant`, the account belongs to a tenant, or invitations wait for it. Then the extension looks up the tenants again.
-
-`GET /api/v0/tenants` SHALL list a session's tenants by its address, with the same `ListSignInTenants`. This is an option of `pkg/tenants` that `pkg/web` sets with the extension. So the page that lists the tenants shows invitations and auto-join candidates also.
-
-Login UI MUST NOT accept a session that includes a company sign-in for an account with no tenant. Login UI creates no personal tenant for it, and it asks for a fresh first factor.
-
-After a submission, the handler MUST NOT select the tenant in the place of the extension (`login-extension-hooks`). The handler's resolver knows memberships only. If the handler selects the tenant, its resolver binds a single membership where the user picked a tenant that invited the address. It does the same where the user picked a tenant that the address can auto-join.
+- One tenant: bind and use it.
+- Several tenants: answer `{"error": {"id": "tenant_selection_required"}, "redirect_to": "/ui/select_tenant?login_challenge=…"}`.
+- No tenant: use or create a personal tenant.
 
 #### Scenario: The state cookie expired before the first factor was submitted
 - **WHEN** a user submits a first factor for a login challenge whose tenant the state cookie no longer holds
@@ -51,25 +54,52 @@ After a submission, the handler MUST NOT select the tenant in the place of the e
 - **THEN** the answer sends the browser to `/ui/select_tenant`, which lists both
 - **AND** the extension does not bind the membership on its own
 
+### Requirement: Personal tenant fallback and company-sign-in restriction
+When `ListSignInTenants` returns no tenant, the extension SHALL call `CreatePersonalTenant` with `identity_id` to get or create the personal tenant. If Tenant Service returns `HAS_TENANT` (a membership or pending invitation exists), the extension SHALL call `ListSignInTenants` again. For an account with no tenant and a session that includes a company sign-in, Login UI MUST NOT create a personal tenant or accept; it SHALL ask for a fresh first factor.
+
 #### Scenario: Account with no tenant signs in with its password
 - **WHEN** the look-up returns no tenant
 - **THEN** the login is accepted with the personal tenant, after MFA is done
 - **AND** Login UI creates the personal tenant if it did not exist
 
-### Requirement: The decision
-The extension SHALL decide from the Tenant Service's answer, the session, and the provenance of the session, in the order of the table below. The provenance is the connection of the company sign-in that the session came from. Login UI knows it only while the provenance cookie names this session.
+#### Scenario: Company sign-in with no tenant
+- **WHEN** a session that includes a company sign-in has no tenant from `ListSignInTenants`
+- **THEN** Login UI does not create a personal tenant and asks for a fresh first factor
 
-| # | condition | outcome |
-|---|---|---|
-| 1 | the account is neither a member nor admitted by a pending invitation or auto-join | refused: `403`, error id `tenant_not_a_member`, "this account is not a member of that tenant" |
-| 2 | the app asks for re-authentication and the first factor was not made for this login request | a fresh first factor |
-| 3 | the session includes a company sign-in, its provenance is unknown, and the tenant has an active binding that applies to the address | a company sign-in of the tenant |
-| 4 | the session includes a company sign-in, and its connection, known or not, is not such a binding | at `required`, a company sign-in of the tenant. Otherwise, a fresh first factor |
-| 5 | the session includes no company sign-in and the enforcement is `required` | a company sign-in of the tenant |
-| 6 | the session owes MFA (`tenant-mfa`) | MFA |
-| 7 | none of the above | accepted |
+### Requirement: Tenant listing and extension-owned tenant selection
+`GET /api/v0/tenants` SHALL list a session's tenants by address via `ListSignInTenants` (configured on `pkg/tenants` by `pkg/web` with the extension) so invitations and auto-join candidates appear. After a submission, the handler MUST NOT select the tenant in place of the extension (`login-extension-hooks`), because the handler's resolver knows memberships only and would skip invited or auto-join tenants.
 
-A session includes a company sign-in when any of its authentication methods is `oidc` with provider `byo-sso`. This can be its first factor, or a method that Kratos added by account linking.
+#### Scenario: Tenant list includes invitations and auto-join candidates
+- **WHEN** the browser calls `GET /api/v0/tenants` with the extension enabled
+- **THEN** Login UI lists tenants via `ListSignInTenants`, including memberships, pending invitations, and auto-join candidates
+
+### Requirement: Decision inputs and company-sign-in provenance
+The extension SHALL evaluate the decision rules 1–7 in order using the Tenant Service answer, the session, and session provenance. Provenance is the company sign-in connection the session came from, known only while the provenance cookie names this session. A session includes a company sign-in when any authentication method (first factor or account-linked) is `oidc` with provider `byo-sso`.
+
+#### Scenario: Company-sign-in session at the tenant it was made for
+- **WHEN** the provenance cookie names this session
+- **AND** it names a connection that is an active, applying binding of the tenant
+- **THEN** Login UI takes the first factor as it is
+- **AND** Login UI makes no call to the SSO service
+
+### Requirement: Membership and re-authentication decision rules (rules 1–2)
+The extension SHALL apply rules 1–2 first:
+
+1. Neither a member nor admitted by a pending invitation or auto-join: refuse with `403`, error id `tenant_not_a_member`, "this account is not a member of that tenant".
+2. App requests re-authentication and the first factor was not made for this login request: require a fresh first factor.
+
+#### Scenario: Account not admitted to tenant
+- **WHEN** the account is neither a member nor admitted by a pending invitation or auto-join
+- **THEN** Login UI refuses with `403`, error id `tenant_not_a_member`, and message "this account is not a member of that tenant"
+
+### Requirement: Company sign-in, MFA, and accept decision rules (rules 3–7)
+After rules 1–2, the extension SHALL apply rules 3–7 in order:
+
+3. Company sign-in, unknown provenance, active binding applies to address: tenant company sign-in.
+4. Company sign-in whose connection (known or not) is not an active binding that applies to the address: tenant company sign-in if `required`, else fresh first factor.
+5. No company sign-in and `required` enforcement: tenant company sign-in.
+6. Owes MFA (`tenant-mfa`): MFA.
+7. Else: accept.
 
 #### Scenario: Password session at a tenant that requires company sign-in
 - **WHEN** Login UI checks a session from a password against a tenant with enforcement `required`
@@ -81,29 +111,23 @@ A session includes a company sign-in when any of its authentication methods is `
 - **THEN** Login UI does not accept the login
 - **AND** Login UI asks for a fresh first factor
 
-#### Scenario: Company-sign-in session at the tenant it was made for
-- **WHEN** the provenance cookie names this session
-- **AND** it names a connection that is an active, applying binding of the tenant
-- **THEN** Login UI takes the first factor as it is
-- **AND** Login UI makes no call to the SSO service
-
 #### Scenario: Company-sign-in session with no provenance
 - **WHEN** the provenance cookie is missing, does not decrypt, or names another session
 - **AND** the tenant has company sign-ins
 - **THEN** the user goes through the company sign-in of the tenant again
 
-### Requirement: Asking for what is missing
-Login UI SHALL start a **company sign-in** from the list that the SSO service gives for the tenant (`ListOptions`). With one company sign-in, Login UI SHALL go straight to it. With several, Login UI SHALL start the company sign-in on a login flow that shows them.
+### Requirement: Starting a company sign-in
+Login UI SHALL start a **company sign-in** from the SSO service's `ListOptions` for the tenant: with one option, go straight to it; with several, start it on a login flow showing them. Login UI MUST create every flow of this requirement without the Kratos session cookie. If `ListOptions` is empty or unreadable:
 
-If the list is empty or Login UI cannot read it, the result depends on the tenant:
+- Non-required tenant: start a fresh first factor.
+- Required tenant: answer `403` `sso_not_applicable` if empty, or `503` `sso_unavailable` if unreadable.
 
-- A tenant that does not require company sign-in gets a fresh first factor instead.
-- A tenant that requires company sign-in gets `403` `sso_not_applicable` for an empty list.
-- A tenant that requires company sign-in gets `503` `sso_unavailable` if Login UI cannot read the list.
+#### Scenario: Required tenant with no available SSO options
+- **WHEN** a tenant with enforcement `required` needs a company sign-in and `ListOptions` returns an empty list
+- **THEN** Login UI answers `403` with `sso_not_applicable`
 
-A **fresh first factor** SHALL run on a new Kratos login flow that returns to the login page of the login challenge. The flow SHALL have the tenant bound, and the identifier step already submitted for the address of the session. So the email is not asked again, and the page shows what the tenant offers. At a tenant that requires company sign-in, Login UI starts a company sign-in instead.
-
-Login UI MUST create every flow of this requirement without the Kratos session cookie. This makes Kratos issue a new session.
+### Requirement: Starting a fresh first factor
+A **fresh first factor** SHALL create a new Kratos login flow without the Kratos session cookie (so Kratos issues a new session), returning to the login page of the login challenge. The flow SHALL bind the tenant and pre-submit the identifier step for the session's address so email is not asked again and the page shows the tenant's options. For a tenant requiring company sign-in, Login UI SHALL start a company sign-in instead.
 
 #### Scenario: Session of another tenant's company sign-in at a tenant with enforcement optional
 - **WHEN** the connection of the session is not a binding of the tenant
@@ -111,33 +135,18 @@ Login UI MUST create every flow of this requirement without the Kratos session c
 - **AND** the flow shows the company sign-ins of that tenant and the first factors of the account
 
 ### Requirement: What the accept carries
-The accept SHALL be the `AcceptLoginRequest` of `pkg/kratos`, and this change does not change it. It has these fields:
-
-- subject: the identity id
-- `remember`: for the lifetime of the Kratos session
-- `amr`: the methods of the session
-- `identity_provider_session_id`: the session id
-- `context`: `{"tenant_id": <tenant>}`
-
-Nothing is added to the accept, and no `acr` is set. With the extension enabled, the context MUST always name a tenant: the chosen tenant or the personal tenant. After the accept, Login UI clears the state cookie and the fresh cookie. The answer is `{"redirect_to": <where Hydra sends the browser>}`.
+Login UI SHALL use `pkg/kratos` `AcceptLoginRequest` unchanged: subject (identity id), `remember` (session lifetime), `amr` (session methods), `identity_provider_session_id` (session id), and `context: {"tenant_id": <tenant>}`, adding nothing and setting no `acr`. `context` MUST always name the chosen or personal tenant. After accept, Login UI SHALL clear the state and fresh cookies and answer `{"redirect_to": <where Hydra sends the browser>}`.
 
 #### Scenario: Accepted login
 - **WHEN** a session passes the checks of tenant T
 - **THEN** the accept that Hydra receives has `context.tenant_id` T
 
 ### Requirement: The address of a company-sign-in session is verified first
-Tenants admit users by their address. Kratos registers an account from a company sign-in with the address not verified, unless the identity provider confirmed it. The extension MUST NOT go on with a session that includes a company sign-in while both of these conditions are true:
+Regardless of `VERIFICATION_ENABLED`, the extension MUST NOT proceed with a company-sign-in session while the account's email is verifiable and unverified. Instead, it SHALL in order:
 
-- the email of the account is one of its verifiable addresses
-- that email is not verified
-
-In that case the extension SHALL do these steps in order:
-
-1. Start a Kratos verification flow that returns to the login page of the login challenge.
-2. Submit the address to the flow, so that the code goes to that address only.
+1. Start a Kratos verification flow returning to the login page of the login challenge.
+2. Submit the address to the flow so the code goes only to that address.
 3. Answer `{"error": {"id": "verification_required"}, "redirect_to": "/ui/verification?flow=<id>"}`.
-
-This does not depend on `VERIFICATION_ENABLED`.
 
 #### Scenario: Identity provider that says nothing about the address
 - **WHEN** the session of an account that a company sign-in just registered returns with the address not verified
@@ -146,14 +155,7 @@ This does not depend on `VERIFICATION_ENABLED`.
 - **AND** Login UI sends the browser to enter the code
 
 ### Requirement: The address of an account is verified before it joins a tenant
-The extension MUST NOT call `JoinTenant` before an accept while both of these conditions are true:
-
-- the email of the account is one of its verifiable addresses
-- that email is not verified
-
-In that case the extension SHALL send the user to verify the address, with the steps of "The address of a company-sign-in session is verified first". Tenants admit users by their address, and an account can hold an address that nobody verified. Examples are an account with a password, and an account from a public provider that does not confirm the address. So the rule applies to each first factor. It does not depend on `VERIFICATION_ENABLED`. The extension makes this check after the decision. So the user first gives what the tenant asks for.
-
-A member does not verify the address here.
+Regardless of `VERIFICATION_ENABLED`, the extension MUST NOT call `JoinTenant` before an accept while the account's email is verifiable and unverified. Instead, it SHALL run the verification steps in "The address of a company-sign-in session is verified first". This applies to every first factor (password, public provider, or other) and runs after the decision. Existing members do not verify here.
 
 #### Scenario: Invited address that a public provider did not confirm
 - **WHEN** an account with a pending invitation to a tenant with enforcement `off` passes the checks with a public sign-in
@@ -161,4 +163,3 @@ A member does not verify the address here.
 - **THEN** Login UI does not call `JoinTenant`
 - **AND** Login UI accepts no login
 - **AND** Login UI sends the browser to enter the code
-

@@ -7,7 +7,7 @@ With multi-tenancy enabled, a login is accepted for a user and for one of that u
 ## Requirements
 
 ### Requirement: The tenants of the user decide the tenant of a login
-With multi-tenancy enabled, every time the Login UI resolves the tenant of a client's login (when an email is submitted, after a credential is accepted, and when the login page is opened with a session) it SHALL look up the tenants of that email or of that session's identity, and SHALL decide from them: a user with no tenant gets no tenant, a user with exactly one tenant gets that tenant, and a user with several tenants selects one. It SHALL NOT skip the lookup because a tenant is already recorded for the login challenge. The tenant the Login UI passes to Hydra when it accepts the login SHALL be one of the tenants looked up for the session it accepts, or absent.
+With multi-tenancy enabled, the Login UI SHALL decide the tenant of a login from the tenants looked up for the user: a user with no tenant gets no tenant, a user with exactly one tenant gets that tenant, and a user with several tenants selects one. The tenant passed to Hydra when accepting the login SHALL be one of the tenants looked up for the accepted session, or absent.
 
 #### Scenario: A user with no tenant signs in after the email of a user with one
 - **WHEN** the email of a user with one tenant is entered for a client's login, the login request is opened again, and a user with no tenant enters their email and signs in
@@ -21,9 +21,16 @@ With multi-tenancy enabled, every time the Login UI resolves the tenant of a cli
 - **WHEN** a tenant id that is not the user's is stored for the login challenge through the tenant selection endpoint, and a user with exactly one tenant signs in
 - **THEN** the login is accepted with the user's own tenant
 
+### Requirement: Tenant lookup runs at every resolution point
+With multi-tenancy enabled, the Login UI SHALL look up the tenants of the submitted email or session identity whenever it resolves a login's tenant: on email submission, after credential acceptance, and when the login page opens with a session. It SHALL NOT skip the lookup because a tenant is already recorded for the login challenge.
+
 #### Scenario: Tenant Service cannot be reached
 - **WHEN** the lookup fails at any of the three points
 - **THEN** that step answers with a server error and the login is not accepted, also when a tenant is already recorded
+
+#### Scenario: Lookup runs even when a tenant is already recorded
+- **WHEN** a tenant is already recorded for the login challenge and the login page is opened with a session or a credential is accepted
+- **THEN** the Login UI still looks up the session identity's tenants before deciding the login's tenant
 
 ### Requirement: A recorded tenant only chooses among the user's several tenants
 The tenant recorded in the state cookie for a login challenge SHALL be used only when the user has several tenants and the recorded tenant is one of them. When the user has several tenants and the recorded tenant is not one of them, the Login UI SHALL drop the record and send the user to the tenant selection, and the cookie it writes at that point SHALL NOT hold the dropped tenant.
