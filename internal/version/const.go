@@ -3,4 +3,4 @@
 
 package version
 
-const Version = "0.30.1" // x-release-please-version
+const Version = "0.30.2" // x-release-please-version

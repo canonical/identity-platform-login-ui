@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.30.2](https://github.com/canonical/identity-platform-login-ui/compare/v0.30.1...v0.30.2) (2026-12-09)
+
+
+### Bug Fixes
+
+* **deps:** update go deps ([26eacf9](https://github.com/canonical/identity-platform-login-ui/commit/26eacf96dc49292fe53990bd3450c85bd527bf9c))
+* **deps:** update go deps (minor) ([#1067](https://github.com/canonical/identity-platform-login-ui/issues/1067)) ([867c0c6](https://github.com/canonical/identity-platform-login-ui/commit/867c0c69c00f972e3590634d6084e82bd9ff977d))
+* **deps:** update go deps to v1.48.0 ([392b06b](https://github.com/canonical/identity-platform-login-ui/commit/392b06b1c9ca94930e2040e1c11eea47dddc25aa))
+* **deps:** update google.golang.org/genproto/googleapis/rpc digest to ec42e8b ([83a425b](https://github.com/canonical/identity-platform-login-ui/commit/83a425b57c3bf77d64e2439e367359ca8852b575))
+* **deps:** update google.golang.org/genproto/googleapis/rpc digest to ec42e8b ([#1070](https://github.com/canonical/identity-platform-login-ui/issues/1070)) ([1869785](https://github.com/canonical/identity-platform-login-ui/commit/1869785d2b07a309456766152c143d0047e64c36))
+* **ui:** keep the login challenge on the backup codes regenerate page ([066ff1f](https://github.com/canonical/identity-platform-login-ui/commit/066ff1f73645c63353e0e6bbbc437c8291577223)), closes [#939](https://github.com/canonical/identity-platform-login-ui/issues/939)
+* **ui:** keep the login challenge on the backup codes regenerate page ([#1061](https://github.com/canonical/identity-platform-login-ui/issues/1061)) ([9b25c1e](https://github.com/canonical/identity-platform-login-ui/commit/9b25c1e5fef0ed1d5c666f56eb71d87d2f8bc9dc))
+* **ui:** only trust the kratos flow return_to on the regenerate page ([c2ad135](https://github.com/canonical/identity-platform-login-ui/commit/c2ad135d420d27786c836cb15afc6b3636a9fe69))
+
 ## [0.30.1](https://github.com/canonical/identity-platform-login-ui/compare/v0.30.0...v0.30.1) (2026-12-03)
 
 
