@@ -67,3 +67,17 @@ yarn-error.log*
 # go binary name
 app
 log.txt
+
+# OMP local/runtime state (project config, agent assets, and rules under .omp/ stay tracked)
+.omp/*.lock
+.omp/broken-*
+.omp/sessions/
+.omp/blobs/
+.omp/cache/
+.omp/compaction/
+.omp/tmp/
+.omp/screenshots/
+.omp/*.db*
+.omp/.env
+.omp/.env.local
+.omp/.env.*.local
