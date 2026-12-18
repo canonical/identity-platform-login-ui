@@ -1,0 +1,25 @@
+{
+  "git-pr-guardrails": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command|edit_file|write_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ./hooks/pre_tool_guardrails.py",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "watchdog-agent-end": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "python3 ./hooks/stop_watchdog.py",
+        "timeout": 180
+      }
+    ]
+  }
+}

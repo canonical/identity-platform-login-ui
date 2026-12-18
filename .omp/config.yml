@@ -1,0 +1,247 @@
+# .omp/config.yml
+# Shared project configuration for Identity Platform Login UI (safe to commit to Git; no secrets)
+
+# 1. Providers: OpenRouter (primary), Google Vertex direct, and Reflection AI (all other direct/ambient providers excluded)
+disabledProviders:
+  - google
+  - ollama
+  - llama.cpp
+  - lm-studio
+  - vllm
+  - apple
+  - amazon-bedrock
+  - bedrock-mantle
+  - anthropic
+  - openai
+  - openai-codex
+  - groq
+  - mistral
+  - xai
+  - xai-oauth
+  - github-copilot
+  - cursor
+  - azure
+  - deepseek
+  - fireworks
+  - together
+
+enabledModels:
+  - "openrouter/*"
+  - "google-vertex/*"
+  - "reflection/*"
+
+modelProviderOrder:
+  - openrouter
+  - google-vertex
+  - reflection
+
+# 2. Standardize model routing across tasks (ci preset is the repo default; judge kept for ttsr, omitted roles fall back to global ~/.omp/agent/config.yml)
+modelRoles:
+  default: openrouter/z-ai/glm-5.3:high
+  smol: openrouter/upstage/solar-pro4:low
+  slow: openrouter/moonshotai/kimi-k3:high
+  plan: google-vertex/gemini-4-neon:high
+  task: openrouter/amazon/ergo-1.0
+  advisor: openrouter/reflection/beam-1.0-501b-a23b:medium
+  commit: openrouter/upstage/solar-pro4:low
+  vision: google-vertex/gemini-4-hydrogen
+  memory: openrouter/upstage/solar-pro4:low
+  widget: openrouter/upstage/solar-pro4:low
+  fast: google-vertex/gemini-4-hydrogen
+  expensive: google-vertex/gemini-4-carbon:high
+  openweight: openrouter/moonshotai/kimi-k3:high
+  openweight-max: openrouter/z-ai/glm-5.3:high
+  cheap: openrouter/upstage/solar-pro4:low
+  judge: openrouter/typesafe/jev-1.14
+
+# 2a. ci preset copied from ~/.omp/agent/config.yml so CI runners and contributors can select it with --preset ci
+modelPresets:
+  ci:
+    modelRoles:
+      default: openrouter/z-ai/glm-5.3:high
+      smol: openrouter/upstage/solar-pro4:low
+      slow: openrouter/moonshotai/kimi-k3:high
+      plan: google-vertex/gemini-4-neon:high
+      task: openrouter/amazon/ergo-1.0
+      advisor: openrouter/reflection/beam-1.0-501b-a23b:medium
+      commit: openrouter/upstage/solar-pro4:low
+      vision: google-vertex/gemini-4-hydrogen
+      memory: openrouter/upstage/solar-pro4:low
+      widget: openrouter/upstage/solar-pro4:low
+      fast: google-vertex/gemini-4-hydrogen
+      expensive: google-vertex/gemini-4-carbon:high
+      openweight: openrouter/moonshotai/kimi-k3:high
+      openweight-max: openrouter/z-ai/glm-5.3:high
+      cheap: openrouter/upstage/solar-pro4:low
+      judge: openrouter/typesafe/jev-1.14
+    defaultThinkingLevel: high
+
+cycleOrder:
+  - smol
+  - default
+  - slow
+  - expensive
+  - openweight
+  - openweight-max
+  - fast
+  - cheap
+  - plan
+  - task
+  - advisor
+  - vision
+  - commit
+  - memory
+  - widget
+  - judge
+
+# 3. Retry & fallback behavior across OpenRouter, Google Vertex, and Reflection AI fallback chains
+retry:
+  enabled: true
+  modelFallback: true
+  fallbackOn: any
+  fallbackRevertPolicy: cooldown-expiry
+  fallbackChains:
+    default:
+      - google-vertex/gemini-4-neon:high
+      - openrouter/z-ai/glm-5.4:high
+      - openrouter/deepseek/deepseek-v4-pro-0813:high
+      - openrouter/moonshotai/kimi-k3.1-pro:high
+    smol:
+      - google-vertex/gemini-4-hydrogen
+      - openrouter/mistralai/mistral-nemo
+      - openrouter/~z-ai/glm-flash-latest:low
+      - openrouter/anthropic/claude-haiku-5.5
+    slow:
+      - google-vertex/gemini-4-carbon:high
+      - openrouter/z-ai/glm-5.4:high
+      - openrouter/moonshotai/kimi-k3.1-pro:high
+      - openrouter/z-ai/glm-5.3:high
+    plan:
+      - openrouter/z-ai/glm-5.3:high
+      - openrouter/deepseek/deepseek-v4-pro-0813:high
+      - google-vertex/gemini-4-carbon:high
+    task:
+      - google-vertex/gemini-4-neon:high
+      - openrouter/z-ai/glm-5.3:high
+    advisor:
+      - reflection/beam-1.0-501b-a23b:medium
+      - google-vertex/gemini-4-neon:medium
+      - openrouter/moonshotai/kimi-k2.7-code:medium
+      - openrouter/z-ai/glm-5.3:high
+    commit:
+      - google-vertex/gemini-4-hydrogen
+      - openrouter/mistralai/mistral-nemo
+    vision:
+      - openrouter/z-ai/glm-5.3:high
+      - google-vertex/gemini-4-neon:high
+    memory:
+      - google-vertex/gemini-4-hydrogen
+      - openrouter/mistralai/mistral-nemo
+    widget:
+      - google-vertex/gemini-4-hydrogen
+      - openrouter/mistralai/mistral-nemo
+    fast:
+      - openrouter/upstage/solar-pro4:low
+      - openrouter/mistralai/mistral-nemo
+    expensive:
+      - openrouter/z-ai/glm-5.3:high
+      - openrouter/moonshotai/kimi-k3:high
+    openweight:
+      - openrouter/z-ai/glm-5.3:high
+      - google-vertex/gemini-4-neon:high
+    openweight-max:
+      - openrouter/moonshotai/kimi-k3:high
+      - google-vertex/gemini-4-carbon:high
+    cheap:
+      - google-vertex/gemini-4-hydrogen
+      - openrouter/mistralai/mistral-nemo
+    judge:
+      - google-vertex/gemini-decision-2
+      - google-vertex/gemini-4-hydrogen
+      - openrouter/~typesafe/jev-latest
+      - openrouter/typesafe/jev-1.13
+      - openrouter/google/gemini-decision-1
+    # Exact-selector cross-provider fallback for the Frontend & UX Security watchdog advisor
+    "openrouter/deepseek/deepseek-v4-pro-0813:high":
+      - google-vertex/gemini-4-carbon:high
+      - google-vertex/gemini-4-neon:high
+      - openrouter/moonshotai/kimi-k3:high
+      - openrouter/z-ai/glm-5.3:high
+
+# 4. Watchdog advisor subsystem (specialized roster defined in .omp/WATCHDOG.yml & .omp/WATCHDOG.md)
+advisor:
+  enabled: true
+  continueSeverity: concern
+  immuneTurns: 3
+  maxNotesPerUpdate: 4
+  evictStaleResults: true
+  syncBacklog: "off"
+
+# 5. Subagent isolation, Go LSP diagnostics, and advisor routing (security reviewer on reflection/beam; general reviewer on amazon/ergo-1.0, which takes no :effort suffix — OpenRouter omits reasoning_effort for it)
+task:
+  isolation:
+    enabled: true
+    apply: true
+    merge: patch
+  enableLsp: true
+  agentAdvisor:
+    task: "on"
+  agentModelOverrides:
+    sts_security_reviewer: openrouter/reflection/beam-1.0-501b-a23b:medium
+    reviewer: openrouter/amazon/ergo-1.0
+    openspec_spec_auditor: openrouter/z-ai/glm-5.3:high
+
+# 6. STS security & code-generation safeguards (redact tokens/keys, protect generated proto/mocks, enable gopls on edit)
+secrets:
+  enabled: true
+
+edit:
+  blockAutoGenerated: true
+
+lsp:
+  enabled: true
+  diagnosticsOnWrite: true
+  diagnosticsOnEdit: true
+
+# 7. Shell guardrails, Makefile build env allowlist, and built-in file tool routing (cat/head/tail -> read, grep -> grep, sed -i -> edit)
+bash:
+  gitGuard: true
+  allowedEnvVars:
+    - GOOS
+    - GOARCH
+    - CGO_ENABLED
+    - GO_TEST_PARALLEL
+    - DOCKER_HOST
+
+bashInterceptor:
+  enabled: true
+
+# 8. Pre-execution & stream watchdogs powered by openrouter/typesafe/jev-1.14
+ttsr:
+  enabled: true
+  judge: "on"
+  repeatMode: after-gap
+  repeatGap: 3
+
+toolInterceptor:
+  enabled: true
+  rules:
+    - tools: [bash]
+      pattern: '\bgit\b[^\n;|&]*\bpush\b[^\n;|&]*\b(?:HEAD:)?(?:refs/heads/)?(?:main|master)\b'
+      message: "Never push directly to main or master. Push to a feature branch and open a pull request."
+    - tools: [bash]
+      pattern: '\bgit\b[^\n;|&]*\bcommit\b'
+      question: "Is this command creating a git commit (rather than inspecting help, status, or dry-run output) whose commit subject violates Conventional Commits format '<type>(<optional-scope>)!: <description>' (types: feat, fix, docs, style, refactor, perf, test, build, ci, chore, revert)?"
+      message: "Commit subjects must follow Conventional Commits (e.g. 'feat(http): ...', 'fix(auth): ...', 'docs(openspec): ...') for release-please changelog generation."
+    - tools: [eval]
+      pattern: '\bcommit\s*\('
+      question: "Is this eval cell calling commit(...) with a commit subject string that violates Conventional Commits format '<type>(<optional-scope>)!: <description>' (types: feat, fix, docs, style, refactor, perf, test, build, ci, chore, revert)?"
+      message: "Commit subjects passed to the eval commit helper must follow Conventional Commits (e.g. 'feat(auth): ...', 'fix(grpc): ...') for release-please changelog generation."
+    - tools: [bash]
+      pattern: '\bgh\s+pr\s+(?:create|edit)\b'
+      question: "Does this GitHub PR command set a pull request title (--title or -t) that begins with a Conventional Commit prefix (such as 'feat:', 'fix(auth):', 'chore:', 'docs:', 'ci:') instead of a plain human-readable summary?"
+      message: "GitHub PR titles must be plain human-readable summaries (never Conventional Commit style) to avoid duplicate release-please changelog entries on merge."
+
+# 9. GitHub CLI integration: pr:// and issue:// references work with `gh` auth; this also enables the github tool (search, CI watch, PR worktree checkouts)
+github:
+  enabled: true
