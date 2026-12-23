@@ -10,4 +10,4 @@ permissions:
 
 jobs:
   check:
-    uses: canonical/identity-team/.github/workflows/_openspec-check.yaml@4d022e894bfadee17a1ffe3baef6b9ca5cbb851b # v1.24.0
+    uses: canonical/identity-team/.github/workflows/_openspec-check.yaml@9c84b05b75b4234e526f08aacd1cca3a77b7fa2c # v1.25.0
